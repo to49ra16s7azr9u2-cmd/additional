@@ -1,0 +1,2083 @@
+From 1785064873e456bc6605b46039a90a67c7bdc32f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 31 Jul 2026 16:35:45 +0000
+Subject: [PATCH 1/2] =?UTF-8?q?=E3=81=B2=E3=81=A8=E6=81=AF=E3=81=AE?=
+ =?UTF-8?q?=E5=BE=85=E5=90=88=E5=AE=A4=E3=82=92=E8=BF=BD=E5=8A=A0=E3=81=97?=
+ =?UTF-8?q?=E3=80=81=E8=94=B5=E6=9B=B8=E9=A4=A8=E3=81=A8=E3=81=A4=E3=81=AA?=
+ =?UTF-8?q?=E3=81=90?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+見たくなったページを一分だけ預かり、そのあとで「本棚にしまう/いま見る/
+捨てる」を選ぶ小さなPWAを pause/ に追加した。スクロール制限アプリから
+../pause/index.html?from=block や ?url=... で呼び出せる。
+
+- 共有メニューからの受け取り(Web Share Target, GET)
+- 六十秒の待合(呼吸の輪 + 一分でできる代わりの行動カード)
+- 途中で画面を離れたら数え直し
+- 連続日数・きょうの一息・通算分を localStorage の scroll-bridge-v1 に記録
+  (スクロール制限アプリからも同じキーを読める)
+- 「本棚にしまう」で蔵書館の「あとで読む」の壁に本として並ぶ
+- 蔵書館は BroadcastChannel と storage イベントで受け取り、開いたまま
+  その壁へ向き直って描き直す
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014qX9c1pCb74dgGLeoFKGZB
+---
+ index.html          |  21 ++
+ pause/README.txt    |  66 +++++
+ pause/icon-192.png  | Bin 0 -> 2937 bytes
+ pause/icon-512.png  | Bin 0 -> 8416 bytes
+ pause/index.html    | 637 ++++++++++++++++++++++++++++++++++++++++++++
+ pause/manifest.json |  25 ++
+ pause/sw.js         |  43 +++
+ 7 files changed, 792 insertions(+)
+ create mode 100644 pause/README.txt
+ create mode 100644 pause/icon-192.png
+ create mode 100644 pause/icon-512.png
+ create mode 100644 pause/index.html
+ create mode 100644 pause/manifest.json
+ create mode 100644 pause/sw.js
+
+diff --git a/index.html b/index.html
+index 7809a79..bb52399 100644
+--- a/index.html
++++ b/index.html
+@@ -730,6 +730,27 @@
+     buildPickers(); renderGauge(); renderWall();
+   });
+ 
++  // ====== 待合室からの連絡 ======
++  // 「ひと息の待合室」(/pause/)が本をしまうと、開いたままの蔵書館にも届く
++  async function refreshFromOutside(wallName){
++    if(desktop || memoryOnly) return;
++    await load();
++    if(wallName){                                   // 届いた本のある壁へ向き直る
++      const i = walls.findIndex(w => w.name === wallName);
++      if(i >= 0) currentWall = i;
++    }
++    renderGauge(); renderWall();
++    toast("待合室から本が届きました");
++  }
++  try{
++    const bridgeCh = new BroadcastChannel("scroll-bridge");
++    bridgeCh.onmessage = e => { if(e.data?.type === "book-added") refreshFromOutside(e.data.wall); };
++  }catch(e){}
++  // BroadcastChannelが使えない環境のための控え(別のタブでの変更を拾う)
++  window.addEventListener("storage", e => {
++    if(e.key === STORE_KEY) refreshFromOutside();
++  });
++
+   // ====== オフライン対応(PWA) ======
+   if("serviceWorker" in navigator && location.protocol === "https:"){
+     navigator.serviceWorker.register("sw.js").catch(()=>{});
+diff --git a/pause/README.txt b/pause/README.txt
+new file mode 100644
+index 0000000..bb26774
+--- /dev/null
++++ b/pause/README.txt
+@@ -0,0 +1,66 @@
++ひと息の待合室 — Waiting Room
++==========================================
++
++見たくなったものを一分だけ預かって、その先を落ち着いて選ぶための小さなアプリです。
++「わたしの蔵書館」と同じ場所(同じオリジン)に置くことで、預かったものを
++そのまま本棚の本にできます。
++
++■ できること
++  1. 共有メニューから送られてきたページを「預かりもの」として受け取る
++  2. 六十秒の待合(呼吸の輪 + 一分でできる代わりの行動カード)
++  3. 待ったあとに三つから選ぶ
++       ・本棚にしまう   → 蔵書館の「あとで読む」の壁に本として並ぶ
++       ・いま見る       → そのまま開く(記録には正直に残る)
++       ・捨てる         → 何も残さない
++  4. 連続日数・きょうの一息・通算で待てた分数を記録する
++
++■ 置きかた
++  蔵書館と同じ場所の「pause」フォルダに置いてください。
++
++      /            … わたしの蔵書館
++      /pause/      … ひと息の待合室
++
++  同じオリジンなので localStorage を共有でき、サーバーもアカウントも要りません。
++  GitHub Pages に置いた場合は https://(ユーザー名).github.io/(リポジトリ名)/pause/
++
++■ 共有メニューに出すには
++  Android の Chrome で /pause/ を開き、「アプリをインストール」or「ホーム画面に追加」。
++  インストールすると、他のアプリの共有先に「待合室」が出てきます(Web Share Target)。
++  ※ iOS は Web Share Target に未対応です。ホーム画面に追加してアプリとして使い、
++     リンクは手で開くか、ショートカットアプリから ?url= を付けて呼び出してください。
++
++■ スクロール制限アプリとのつなぎかた
++  制限が発動したときに、次の住所を開くだけで待合室に入れます。
++
++      ../pause/index.html?from=block                 … 一分だけ待たせる
++      ../pause/index.html?url=https://example.com    … 見たかったページごと預ける
++
++  記録は localStorage の "scroll-bridge-v1" に、次の形で入っています。
++  スクロール制限アプリ側からも同じキーを読めば、そのまま使えます。
++
++      {
++        version: 1,
++        savedMinutes: 42,                     // 待てた合計(分)
++        streak:  { count: 5, lastDate: "2026-07-31" },
++        today:   { date: "2026-07-31", count: 3 },
++        stats:   { paused, stashed, opened, discarded },
++        queue:   [ { id, title, url, addedAt } ],   // まだ決めていない預かりもの
++        log:     [ { at, action } ]                 // 直近50件
++      }
++
++  画面を開いたままの他のアプリへは BroadcastChannel("scroll-bridge") で知らせます。
++
++      { type: "book-added",     title }   … 蔵書館に本が増えた
++      { type: "bridge-updated" }          … 記録が変わった
++      { type: "queued" }                  … 預かりものが増えた(制限アプリから送るとき用)
++
++■ 蔵書館側の変更
++  index.html に、待合室からの連絡を受け取って本棚を描き直す部分を足してあります。
++  蔵書館を開いたまま待合室で本をしまうと、その場で棚に増えます。
++
++■ 注意
++  ・蔵書データはこの端末のブラウザの中だけに保存されます。
++    プライベートモードや履歴を残さない設定では記録が消えます。
++  ・待合の途中で画面を離れると、六十秒は数え直しになります。
++  ・蔵書館のデスクトップ版(app.py)は保存先がファイルなので、待合室とは
++    データを共有しません。待合室はスマホ・ブラウザ版むけです。
+diff --git a/pause/icon-192.png b/pause/icon-192.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe826984251d4ea5dd0e0657dd77817e3f785047
+GIT binary patch
+literal 2937
+zcmV-<3x@QGP)<h;3K|Lk000e1NJLTq006)M006)U0ssI2-M;%!000X>Nkl<Zc-rlq
+z&x;*J5Xb93N%mI)@!}FzBMG=35+h-W7+EkmL^imPg@6!977v0-Zo6It(SQ&{J>+6Q
+z@e&B00zyu?dGIQD_8;&I4Ugw`&yTm$Rb4&vg*t@Id-HmFK2!Crs_q#%y?%m5JGKd@
+zfJT651c*j}XatBxBS16)L?b{n0z{(`AQ}Op5g-}?qR|KtjR4UI5RCxQXatBxfCk$7
+zxf55nmSFq0S74uiyz=P5T8rTW;gjK8_&Nca)(PXP-`QC{xW5V-{`mfM7Q>-%KpYka
+zCqN^#58hu2t|b>Sojl>^@S_B%VmtrlNw|csKV7wfrpYh>3<HB9Ks9mm_+YIpH?d(z
+zqa;bj6sL;&o1Q*tOwmn7kVYXV`t_?*$GDcy9-f*dR=B90iPbD+!-r=n8xC@epT>Z3
+zgb^fhQgyUK?z7PK!)1d52uXOxix<GcVR7(<P{!bK3RTB7sTZC87s*)3&h&eKxa-A8
+zstZ^M9Q|+Z;%Wl}=<g<RYSjg`ngBwK=yN4}s??quA18>@BtZGg$DP_D$WrHl0K@Ae
+z`SF2TirV5oW_8LPO!uuD%XN8v47d{`oVfpp<{BWl{q~quBRUIVgwuCkG?Gfia_#6W
+zgpp@)?Gd1hmrl0yBC3;_SyBW{2&RPq^|~Ef<`Id^h#QkQwU$f`)8f$S`U0pWY{AJ-
+zWPt=uvn8ToiU?3z^t9Z3_^(N={i|p;#L0X$i5~xHNRcEI)8&LA@gSL-JT|6j#EPe<
+zDr&m5FlioSwG^kP=_ae9j8?Xkim5BkkoctM&dxH?nKw*`Plm)BJyRAv$CE^584_>w
+z_$-(CDY1H+Hz^X-ld75Y3}FaUT0}C6Jw3^^g7ge$s7P*a4N$T^MtX8Fgy|hKK*>%8
+z>B-BGaj(M;pj$VVNskRfmOWP~d#cRXhv)WXZ%ZjCoLMc@t1+4hYAGds4(_iyzc5?Z
+zHm~2j0>eL?4>j5Aun|L2#K-z+Cc`!_Z|v@EA0F=i^7F&rpZ@soKQCJhAHc`(VSEK&
+z^wTd(`gj9{AlfGuOCS8Dc#r+;g)?{W?fmq^mw&!|+D=Tn;p;dE4uu02@7pJ*TKh&7
+zd)Hc4IOAf&g$#kF$#7U4+?$}*mI{ghUENypQ0bb*sc*me;_ttnYoIf4_zC<_spyuh
+z)2i-KR0Jq)copf_;94TeXmb-Ae$*bLWS<d#sSlw2+bhL`7jy}nfjv6&h5;DMqhuh{
+z+Xy9Q+SxdGL5>&%te!#5SR2KGOixX#02CK~EHf_zj?Qe{-Y_Jyh?dOAl*&S)F?vfE
+zdc=13ww*Yhq$|SkY~~>;AvEq`F-YB2Mclj<S3Esck<DzxYFZ<u7X$ZW&>V(Pbr`l<
+z!kK}xPA-4Q?u29n?gtm+#q%e%&=U*;HekrW35j;{rR{!dq{ob**a>A%$3#`QX}h0#
+z=`mv{c0zd*8c`jqs{5&(9vg;YCzSWD&IV9i0M&Ls6{+S<O>OLiGPVS=0Tfq1Rck+0
+zWb96I`&e3J><Wlp_O4fY-rd_C6FtH7YK*E^Cl5gJvRu8+*XHF7x3%Vhb!xp{M;sq=
+zElAG;P`sW}ukk(_>0>E|VugxJ<^`bGLq2<`C7<u!+Zii8!Swp}afvQV6cdg3rL>F^
+z>Fy|l*O5S`l-0*gf-F%?G~%mL{2E#2Wt@@4Q7ns2%>a;1{DQ!o0zJW$)N~xh$^)dt
+zb!<h}HJ37+tW7R9JXQ<^C|-Q1v0-^q?nloF#cFl<GR2_)J$kTaP(PfA`q5TGalVYp
+zR~R6h{@3V}uVgxA(-$iVP`q_eLjaAw_G4KSie=EiZHJOKrfM`$m3AWgH=MXZV|Acr
+zmAtj7?7L{sUN|#NdV*yyD#k%$VAWUhD(LLH*Crdkl%g0eP+lD^&P#}sD*xCNgz}aX
+z#ShC#8~FU5+6||leM<Aj4apcyvu~bV-&p$XyU!+Wm;~*O=R=fhPJptfV4LSxKY8!f
+zi5n(CI}s}bP&|(8P55`;I!%Bu3EFM>A$Ptw0Xb<OzI}!OVG^`6`7!|I4W&u@=$%&x
+z5GFwzpdsQ_JQsmTPcYA=pqv0@PdJH=20(EEj{p%M0u<S6uP+mwV3-O5wD{_$H&%#F
+zFiZsjB0vO)A&eocE)hNDHtM`lL=zwaRHBebbTk0+Qb;stWsLYi90ecQ;iZ*f&`h1|
+za(dOJ^<J8(2Fp1P5BCWWCSjb*ISdw*jq*`;#UFj=WkH$2lGX`si8t6J?`26V7u9o7
+zJ-796TTi)dJ=|ExjfLFW%&pBuw>I<P3VgT%AMe7)yOevp3m-7W2Tbu1cYMShAF|2%
+zVZ9I8<YRvMm|s3<oDUl3s}87s>V4G#U$(-Rtz_2reBBdY_q3Stg>!u2T;?doS6=d!
+zmxH1hU%Jbe?ha*~ul?q0zXwHGrM}qs#E_o!Y3hGvRH&jl&|5c__2vcX?u+M7YNrRM
+zpp>@<!zEC?u|?HYYCECY8PcXFc~|F^7C8Z0KbI&rs5+sl88V<Jc0ag4d6ylFcDYmA
+z302CF0X<3glf6kG1{tHa6ABDfq^U7f1A1cjqfuLt?Bg!tgeuDIRWo*D_oD(((g~^7
+zgpSl0-PWlwFuiJFXF{V?+7*q_$IBF<-Si66aj(N+IKz<iIu-Ff9A`7xH=Zj3luXC;
+zx?@d!dnc|4!_e!o_v{K}Prh^kYI31^E&3*9U0fAm00w%wy(OS3A;eO|;V(+}L3>0i
+zvYr}0Y8JEReSdP=^?p$ipm^J%eIT312+qJDsNpB@L-y!21uu>L=0*S|Q+oSA7HcD=
+zz0x?WvDWDmyp)y~8v&G5)0P=oi#)=`MwA)&{2_cD2f?9?g-*}ROHVr+0n~I`JU&>n
+z7eg)4ZFg_`@Nge4q%;4=2k<d`7+)zBr;;~nysFs7*^9yH#bqG_*E-y`u5Dhwc?E`l
+zI3H?KDkv3x3INn}e`suio}k4G(k*?w*qr3WONj_wTu_g|k_rJ+jS06IfS8?XvN>#d
+zs^hb!+tOh9Lji!A#1I+EOOK88DFaYbrHc&ZqQ|~YYYkA7pe94Z=_yhi5&QE`_G`${
+zKzfSw8Os3FG7Ds=x_J|abHUucDPwnd*NMaXi8aQa)j|(GTYUQD(ChHiFDu*UN_Hxo
+zM11iO*OQt$q!q>c_QiYb$)q)?W)FH%oZMth(==sC)FgUbEoTrvjyhRmoYluB70xP}
+z4RJMb$zI3IV^72t;WV3Kx_zgjGJrzQwaIUXn{ULb2&dNKcrY!NUD8?s3bMLM5`}p*
+z+vjR&IH{I92NUA6#42t@Kub6a5zXQ4cx<QJ60<_saw`F)(llfo7<HoKKM588`AAb4
+zt!j)q(W#}BDpgGP)vcw@>Ba{jBb-ZY3=f0sb1tg80VfAgADKCysX27}7*b1yRd0$Q
+zb$R|yaXo(}5CV#mgaKd}eYkfnmPZ26ED&@Gqj{2W>)+W~Hj8ffA^aSEv?n(~?o?Xe
+zl6q5^fKmU86to4dD`Er`M#g&`hr$7ISRA}l-^6aR>e6V%0L?C5A6eRT{T@A7L*T#>
+z5NiNIJ6Hh}7(R@z;EVYBLIfX?{3B@aRS(djDz&)z)c6GGfBK`P6H>}BBugDefU+ss
+z;{Ilo+>9TfBhfAB6&q-RuA0c=lSu${q^J#-fZQh|PdF3~h{M)WJ|;k!Gw_gv&l0N^
+z3n^PD1mvv+5Fi=>qR|KtjR4UI5RCxQXatBxfM^7WMu2EE0z@M~Gy+5;Kr|Wwq7fh(
+j0iqEg8Udowj${7;F+tWlR$rNF00000NkvXXu0mjf2_#>V
+
+literal 0
+HcmV?d00001
+
+diff --git a/pause/icon-512.png b/pause/icon-512.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d579b936b061e9700adca82d505885212625596e
+GIT binary patch
+literal 8416
+zcmb_?XH*ki_wPvv5NbkEst`n)NO_blkkF(<RHO(BSdlIrL=w7)6vcvo1T6HX(u;&5
+z2ucwUq&Mlk*N{6t?|<EOzumj;dOu{&%x~}6XYZLa`|Oe^yooLgBQGNWfJI+V`w{?f
+z=oAi+e}@OWTKNEAGWE4J%=`wHhK+Nt>H0LSQH%!yK60iYZaiV9KW{1YJ0BCKb@d-T
+zUU3_?Q07<Mh+YvIA*)TJK910MM6l>@0lzL5m$Pi#am>L2{?i(!d;vqYnD5S>*1g|f
+z_`Ipv$-cT3O2w<}q|{jCXFAsWa$o;Nf&rCVt4KhElt6<2;s65x4axkk4e&9E|3ez@
+zcud*#fSsYIWA%H&4=mzNxX<jb*;3Z0^cxBOn;a7~&8D%~aph0|tjB)!5foG=e#*qP
+z@8_DD9*$B|Y+moao3s_IZQ0GASn$`y05Wr!VU5R}LwR47V$kpU!j-A-j|zEhmA?1{
+z?(H&+2qVGjA!z5W?C;G8nwzZWHelC=!$8pHt{}lLFMXKuBr|Mxd=ntRLmh7)-`J6w
+z`-cnkVga7}9VZ2JRO9{5Oz2?1x2D0BYB@Te-F+@q{>I72kxd>r(CO&cY(gkV2$p3-
+z0$#f(b7F?$=Fct&c+xpDBY^j>Y1;~~&35l(%8OXqwXDhD1!VvuzoZ-u^EE3^xv-%~
+z>_k8u%|twhCO2%_`RYF($J)X{1a|EK0{+9t&owzl;y}^GEZw!B1u0rhEeuGkp6Xzm
+z_xEVuc&C+0`qM%n3CsP#0XT6+caP7*f4om%Yi@G3ZR*0dppAkotGF6II^y}+FZs+c
+zBoK((UR>tSS8gT98hi35ULH>j+clU>e7B$Zy2&?sMM4?@#|&J)S$ubBKrAtn;BJ$(
+znudYE&XR>%Pl}(50CvakkFJbrmM*HE`5S=YWExA0BNPe>)hYMiYn0uTnT(7RmUDc>
+z6|T>H!5G93ZMi8nKN#C|Q6{PK_h9Jk1#Us+E+}^UCEq9-)*pbbFma0gj~5ib_!ZO-
+zxs=#P_IEnN!MzcNK>ubJb3+m4iMpoA7bodpWY78in}g+_M!Ei2ox>G>Vh>ZE<HG<4
+z;%~8n<L4E;oEOyib9Ex?v+9dgec;4^$*&9Lq4yVyRPEJxj(#<HMFzJlpn+G?ocy&<
+z)8(U%-PTi)48YN9`@XEA0*DKbFjqo{jrTL6!L8W6#+kwOvIiK;I#um3Bq%NVZXJ*k
+z+7IrXMMx$-?iPZP4WP$(ZIf8IX?<BwBVP7Lm!~MOEah{kI5TQFBQ}trezSOJS?I}S
+z6b44VM0;d|oqq*ef+N5=w?nS^!$12iWX(6@u@JCz;jkj;%xRiW(0Q_SyU0n1*Bn|+
+zb}ugg{H4j-#t^w*Op)Kn?B@^-PqrZKoc&Ln?rl15ZM3KgX_l}OgX-xD&tAG|_&fcF
+zER1}v!sFg_pj+V8zzljOItDo2`}f`L3&xSIJv{Num+!tt077hK`-7q0_^5v2gpK3x
+z!|T55v4KOh^P9Ej`MbRN#qS$+^^MtxBNoq91UGGjZ`Eo71m(rmccY@mBw+B)H#?+%
+zW(CimU7%kWTz#S&Y{}}J2sWRYCOhrinv9dv4c_H{!Gyrsm&9OI)EH;kF`%WU_L87D
+zT7{n%2iVVAv|3=*a$;QCU-UozI^oX_MyL{PH3FiJcM3}FAr8*NZ#!>Ce-w3L;N*ja
+zWZefp<cGuP(8Q6NS_K|CN9t#7^?Lv|TlU*l2VwT*9vcP>`x7ppzSntRfLc=3O_?yQ
+zzx1C6O#4~}MCe9=8tTZE7e{)AiHa;3P+j|6=6yKCF-GZ^%i~%I2VPEXwhvpAeh%j_
+ze9nX+()N0KBSviNP|xX(IT1^=0B@<?h@g4=F>Me~d`+<uB#(+|(ICmke|H`v`!Mkr
+z*+=8fT<C}gayJXBv3AC6;3Xru^(1&${ITewoia<Ofj;mf5b22E$8hB*{TA#BDlZMj
+z+lVBe{OVYZ?R-op&MX2-o*!-;kz0Awl!?I1{*kZS>Jd&TdGk@f9~+V9_pq`fAH3La
+zH}>lS4?EFgM9nvBhkoD}(Xu{O2qq4>($?=mU-r#-8550Z9^ch%W{(YDgc!HBPcZ%@
+z20Si$^Ob>|6J<LhXsJnaDvW{5>)f@L%f?nD%YciEY^%v_R>j#V--u%P!A|7WqQ<_)
+zwT)Y~0Qf4u`q3))ApFyE*Nxx@M8w#fjS``8ku8mZMLf2<>Ff?*Ag73mlp>2Sao(!B
+z08;A<gZ4hnhZt3FPfK#ikXQ;H7Jsg-Ra_sm#qLgz&qSiBV`GBN1b(cLdh5myGfvLv
+z;cj6-$nYDBYjk5tQTIGO<W;_Su;UuZK|QL9B<xT6e&!J56BHnvJi;GV?7mA4tYWag
+z8G<Bdc$3&`2PcMPOq#a?y><*CpM3Xu*zVc27uByK*z0pN8OU**eDOTOPG^_b%9hti
+zx%88J<b$g*6R)p*Tve+Xp-n3<)RwAKIZsJ0^O5x3k9?#N=r0zUw6Npl>LUfdh9h#K
+zxTYwmk%NiPrpFnl3QZ5=ca_)PRrfQV_ftV3yrsbH7g&?n=zR+I@Mw@fh^jx4c`;<*
+zM#UQo#Fpe=qKB?wqyO?~)tlcd*eeVZV$rNuF17vi)WK)M@hM7|)D&*MIcl@6sy*0N
+zr0i0}qDX=$4N_gNulMkAFR#<!_ABG6@rMOcgk`*`mBY7Sa+fIB>SdnAkVINX9rQaK
+z!?n&Ll6~o(pIAP~Ti{bEj{9_=^Xs8&eMy{8m)TYxUY;{9x-GA|VPQjHWf_r{w`#i@
+zxgbU}N276~ly*}DxK(dG8$<P((jh`pb=>;LzWj$L6VuzV)gejaL9>7e32<WK<_;U{
+zcw$o>XrAO-!TC`_OA--MIk4(|3eZ;Aa*T@p+9Is=iw$jdHEQ)L7CBUzDlx(_JGo0v
+za7DMJoCVv@ZWsZjT<Ze)Jd(3J7aaeR&BLXW$;aD!q^;_!^o^REOt+8rvkzu9L8~Zj
+z(%y#6_Rfyd#1eZU@q~a$f9I%)=+QJ6@l%&64aw#31g**_d^?`{T?WvWMVvk?Tl3{a
+zBbLXTR_eB?`UN)64j!sxcBFh-E8G(w%h|un7Cj)8b{;1Fjat4k6~8V0L4Au0d5`D8
+zaazTu_l1a-GhiiEa_;ak^>(&u3*|vsMW6YjS6^=^hd~R(?x1jGC;P<pdUdIY(9P(!
+zF20llv@HH0Rac`%uOzO>v}zplOXKq?S`I-t-5}uusbgY5_xzB<0=H<TzrMqS78#PT
+zdAZZp0H^OjiX^7M@#wjQRq01svb|EHNM-YfxVl?KdHr=^5MlZ=<<<I&<37k)S&c+I
+zV7y9jq52be$IzYjH&^Wr+zvVpx<MpS9R=%0q+!0g9TW~-_RrG7k-|f?W^!ErhwM76
+za~dXIPHEmI?PS7OVZ$Tri3T8JWZ&t4I*?qrdZgxro7p3VXyHEbg>E3p;TyWn)Y}h*
+z#Hu%iFg7f(Z?XsJGfR+*;*}ME2c$AT)dq|?*azjyGiX18Y7R`TFg&C^U2ZE)ACZ=}
+z|9Pg4B&tTvdt_W1cW+)Jl0ULM`*lj{%u(_>-MLAH6oHo+L8n3i=g@ZlQi-joYQy5J
+zm_(vr%H;GaGh9}llAIUsbg2a^7}+pas%+=T<{xXe+G&3%9qA>x7dcH_qGM<O!<NiN
+z%$^%{O|E@T!CmaE&Td3xkENG|T9bCv4GuLm{kDg1h1huv!ttGyLHn(l1HtO%clM|4
+z73MX%eQC?2z~%Ew?6%8?XG}=SBAaoaZsE91-4<>;>gX>}-fLO>Q^nd{t4WP#wv;|L
+z6ku|HHHRJYSk2M)9Q9%ELpa<d`HmB_+aA=gP%mzw-oPXgFOvl%Ws4<yDhad%4BAY~
+z!o4azJUwC8)NQyn1dB#q%`dMW7VqrTKg`TsC)5cd5&8Y-PFGHc*;7Z|SN3YhP>2w7
+zSEPd+queH%y0>nkJ4J=QlXY{;5ZU~o-it~x0&j7~jN~3U%Cd>f6jk&~T}rtXGV`a_
+zQ~LzCYze-Mv>TWEWo)7-Upu&7f{n;KL*3+{R`~6mL4|){ILAS2aE>cW4VIXcHd-}c
+zNa;{SVP{f{<m~UfIg{mnV$P6dkb{^lQt4LPt#jD?&6Jx{MP^*3OOcPIg2t1wNq9&d
+z){13VKsRLwpV6)S_zxr~Y2`ij`;`^T*CqvVBwlydg0Uh99soo8-Ylh5cceqspZ66n
+z$C?m!mtYR>!ma*dW1f(YR(_q)Ts&~pAe8nsOUwF-m=puKCnryUm*_$rN8_)Ie9W)h
+zc!{u^_kN=$2L}K0<+L`GN(;E@15RQNB{G$`AFaVaJ~XPy$c$vdlpJZ^bPw+q<EspG
+z|Hd2Tw4X7}RhKX0Zt+9K=nZxhzx|O1(l*+Z1Y~zPE`;^IrgO+TDuOVxm}GUB-7<EF
+z1Mk9{mhMUv`T)-~1?AgJ(oDI3cWA_07RaFZH|nslURyJreZJ7l4A@m3&F%<bbfV??
+z14Qwr%=-{YL9NbK?p6iJPA1EJHr&q2@U$zQ&;DfuT)vOBHv*hmZj{9Bb9rZkcotS=
+zCm@kzpR?qO6=DyC=~|ufkCRR(QA0#v)COk0(BSs4atL?r6AU<m@nh6ras0ARk*Fq{
+z)~8PEW#*z?ly>l+-~)D|zM5afIr0P+P3w63+(4sh2ps}PxBGsM>aK+g9e02iZF9~x
+zs*(3=(}eT#gU0q}G*PMLdst!x?%}d7{oMj{cM6jYoAAluSHP%}4zt7QkV>0xC+#K4
+zMbje<61tY742ja$)xYPb9jmuF2A3ayN=IKH`g?SA(!7(=zJM_}329&<1q#0$ea^GE
+zZvb$-X*wC#O$1DyfV}6PrZ(`+TIxe42V^+TSm}cqJbp_cv6fQxj=EJyppnz&c4_^p
+zv~`CYju|SISUGI?&d)e-@`<^K10||O6&~-$JXA~RwsjYGh?c!7JdPwj&gI#SBODpB
+z(z>u+$Yn1Ms?`R(L`98gG=LXf@4nV6O0+ONF>cU#(!TO4?6jaMz68v|nMQUGZrU(h
+zJ!SL?m|ahKrVBo?h8(>jsJ6UF)2a7j2^R$)&X1N|@1o5>AQ^+Nu9)WRy<8V+yWD;n
+z7!cFYkDN{dmhX$Ahcgwm)Bnm=?)HcZ;n-sQ>mQ3@xv+49&fe~X@m3^J87*@7%Sq<`
+zNrzXmc5u9B@JSe+hA|5v0;HI5y$W`40PhSqCkw-XX=1$*9*zUo6VLa>ae!-folL!z
+zAWTvih}N+|srAMf5<qMifFJ@iv0-nAR9hdFcCDVs07b7VZ8umEMxnF*7;%UP@h=a6
+z;{XoI@nQcjz`tBX01%LH0RQ{5<J4}yh_0n<g<>gd=hH6M6JtUkNonyEikb;xiJi{q
+zKe8c=2+GkBP$}W>(d*fr{xB!OCHMbWJZ7K=$AA0!{jM@wu_5<gJENI!IH(L##F}8k
+z0bPdwjr~%P10u|ckXh`~DOgPahvYx=zGC8G3_U{ftr0avV=&^k@ZovJHpLgU$5yPD
+z=-Mj6Q*h^*6QjiiaGZ;nL|PXO+*tK2KuED?Bzx%J@i3-&ou2|lhMpo0Pi3#c@&4{N
+z^f(-<Jm#{l%i_3xcZKEZC#3!m23GVTIf!sxJndsOMzRGd6$7AfVB+7miom3B!(>q=
+zBH}&7B!n(N5;dX6dlDe*M&9-Ip-gVcD~03ma5L1nV^>(l1`;=M$L^elJ!{s)^JRpc
+zW6jdw${%Ms^_}SMf0wbs)D32_glw$D3vg?RHi15ZSvIrh4XEDVFYfMLZvUBgM-0Wx
+zGscS)JJ%u+&LIryUG{_1=`FdqVR(idLGA$JFCsgUYkWCo@?O&Ndl&}Rsglsd5q5AA
+zu-bHicz~xd051irUzMY0r}MA1({6D@<RG$Muzd{`E8qj2u+EtvFZXFjWS`bsk5AWW
+zUdx{xhP+E_<tb?d<Con<4rw}h4$&k(n8|6F<6F_&dfS~GabZj&)G@XHP2r{KYrNz2
+z&37?pkFLFKuVJNj>NZ}?J|*haNRM@EGE!F&1Gw5vztc3=a?!#Y2}*C7;qjOJbb>KQ
+z3Fm2sw8d{YO#CzrSgzP0zr~@c*;t-_gUj>rD?ex2X-Hlg+%_;#nxPjU@NoPe#fDjA
+z=ux4|Kah)Xw?f!C&An=*kcIz7zpAYBLd<7(9w!gb3>iom@IkQwDiEp%4NW^pqkmAX
+z65J&uqJKs{hm{X`rib>81nQjT-g-}Hz<3sx>u(@=4YU-5L4q`$-Y9E^5NM_5#^8Dg
+zEVu`7*{##<oA*GrogTIKHE@{qSib{pH#W1I_lOAvkAfF$bButTmt;$4r&Ho4YgZ=B
+zi&ksLEu4W^x-8<X4>EivKA6&^cxeG6YT+4JXYZ+yzuVQB*oc$&zuFu)MDo>_A~y_c
+z8#C?*4kqdJJ_ANBO-|xmD`+rC<=={Qi4o!+2;fPmgms~4J&?pDEUEh`FuF21<V&N3
+zAaB>^2+6hSoQN1&D>uJzRvALDb=<Af>#;G=M)@QV^)-zZRzxX$4~i>V8-ys5Eo!`1
+zO+n9*#U<~q2_H{Ag827`TJM|e94Ptkm#e=LJt2$br8cJCygL7}FZxx7hpA<f>}QkX
+zX63P)B4S$6GIuW7n~O=+T?nfm>yXOe<C9Wxy96@Y@64x*_%*7*WOoRXw2?6;BxeXU
+zxw|CB=+$-G-hHW0VFDY|PJ(!^KYTcFtFz!OPHdR_39TMsVMTO}gh^qCWtEAPC&U)9
+z`F<tm%Q(H{Ej{m(cLkQnOFN$_?0kzri0i1g2~+ki3CvL7D|tY*%Y{N-TF2QWfnW^s
+z$T>Ru6{?hvde0ItzQw88uuGs3b)*;3%*g`hM~i?_4E!NwOuI@`>M!iA$#i+}$v_OX
+zSPInCoc??NZ*z9ydc#%gKJWJWxpSGt5$SnLl20<rw$5%%to71-cVQy;RN!jl5!{@N
+z!dNaTsvD&>JAKPnp~NmXH-bn5<!Ej1#=kOz&bhxflA@a8ZPYin+f|Hc4e4;Rgs7Ao
+zA;W(<$FuVr%!-un%dWYMY`Vqzt;dhG8Mh5?_8!YS2Xc<?qC{u1#Ci6gFOO7)pxhs-
+z+H9#C?zqL`>O1eQ7R*hnG1%)Jy87nflFTOJCn?6pv^!R)0Ah4Q=h7A1&wtpuIXPH|
+zztoRhppjq<`9!kX*FWbX7%As=-|=+$98b_^PTHT~$w+O-CsHU_H>-VmFAXOE6Q5-q
+zsS3!Oi9xa8W=60`u}<q9Hxrn+_@DVw2_sJsAiX#GKIoJcoBwGTR799Z<2(6rH2a%J
+z!!HlrK2cC&T3~&)LJP2rQCz51-dtLrUR}kb=FvDBKf)kYU044O2Qef79|@H0t!yD6
+zIWi)!urw{FPl!mjdQ?h1;lnDz2_gY67#ZEJy$lmiTpUN+nTP44Aess4y9A*9OyP(B
+zcyey4ZM(K?uTHDC&qkK#ZO7nARNbNjN9x8!ym;chZ7mr%-W@p`sGYTrpGuvR&_hpu
+zQNN{k_=$-XrZ&ofkvcP#oEoxdH?c(UfQg?+cs;O6d`?UwxGIG~N$Vnd6<YFAFEZDU
+z=vNr%e+h0!^);H449>U=QX%r0Kd&ZBJ4BQoPCs|Yx7m~YH1amHIfwX1v@W^pQ74#q
+zLtlgmv>zP_xLNb9U9z06{y<W*;Z3v!t*kHuO_KGAKjQd~CfkyZ#Sf%6JqXt8)X#ng
+zCq&X?;R;7>98CSki<}^xKt=~uiShUD4o*Wv534bj&LJ$Gc=U8-n>1DK?_?3&ne;(@
+zjchd>jdwS+vq-3m2r{ytkExryfOA`o-ihWBDr>h?JaJtnl`5&UFIKhn3LJh5-w<)Z
+z1cZv+Ut8~Y69{TImeElC?N{yW{PW8whMyLOW?AgPOgr)%K(!K^ZJWl1o{^IFh{CcT
+zqn(3Ki^!tIw9oG^y*qKXsA55}-Ls@Jj<s2XwZ`g#m4YSa5wkmGE);uWgi+qBTweSe
+z9TVaytN`n~DmJ7UNlyuW2qiAB`QlHitF}q@*5;3ylFnDxF<itrP)0t=s2^yLlHYk#
+z)^J|lRs)E%dANPP{l+%SP<6?mKiB=kLqFvFe%avmFVCtDvU$e9V;+sqf=K8y8~zoH
+z335KXWqsry6@Je`7aVtEa=-b*gC}GtJ^h~^;nrF-?M@B%p1jwW+u}vs4R8A{hR9vf
+zTGQI4e2_@qb(&r2tQdY?LYu{SO-jXUqu2FaxYk<9<oD<eGwZ&-yW?0`;>;fhlc83q
+zT;W3?6ngygsF2IHt1(rSQKiv?fqbFjoh;@JY*2*<a^EvYHG|fDp}X)k`HAnp=iGAV
+zYyD_4lR|;B8Cy?Fe)^W@{*UanKv{!&&6d#J-#>@r9t8Fk_TlPcMo$xvWancVbuSFh
+zWOu2Dx_4_hcQo9NJKXL=)kg_x9)^Yz_^I~~5#IaW?1qKTZIz30Ky~Vj)p6t{Js@XR
+ze>Z~(mRRwUs1M6`?(11$Bktu!iG&5Wa@4B$A;}@7B0|hPDZ3?x!hp#<d|ndvGNat{
+z@~{}pvbqv?5p8GBP7I2B{Wye}(;5_Z7pm>GfJo!CRB~P?7ABtV*Q8gr6AfotYHD3x
+zQ}`SWoExiVVmV1FOXrD8sb53?Q#H)=GeWa~(gh03p%Ab(L00Jsh-WND_(s{n@jn&9
+zgy52H)%;%=$Uk`TDd-FsIca3nSsISF5aMM4<{L+kix|i!ox2|C(GWk>)W+JvaWr5=
+z5RqoU_W?$Hp#v;W1E<G8?we?M`r@&~p9jr1Hklc4hHbE$afvtNEp?N<9!Tto0Tw4P
+z7=G*)EgLaH$}eFW9A_S}ZQz1AB(m@|Hue9!YSB5EBaynAHy#acb%S2!g|7iZfHF|5
+zaD0;-k^j6J3;UJ_gZfAQ&%PNXDz2CU2eRi?#QV~CnW-xKk5~u@_z6B};8z<CIEX>=
+z#EJ%wB7P*U_JWKQvxMyk32Z)Ce8G<E&>)OM!8%QlC5>D4ZThe~NY6Ll*Zm29AthQ{
+zsOq_)O$keHXQ%$5FyPqlC^OLu60!`z6%J9A=<MWICeXayWjgFPvOcfczig0(<~7q+
+z72_|idZ&Us#zv=X_*-|152jZD^UUYiX-Ru_rY}OVQnm8)IE8_D9QN9N^To=QMN{yc
+zPMI;SIi@y55T0h-bP=ez9+s%E6ALci^~`^}CZ1-?9L-LrFxiB~x8p$N^suL=YX&DW
+zJ?awar+LG!+7-B+#a7o7iQqAd+8#;bYe}y9tUGcSyN!|Hr2zwfF$+`v4bSf>xfK?j
+zBw+VJ8W#S`E*=Ax-jvL+(8n~p)R`L@8%x<oo=iXhYbCE-w))cfK*T8qP-^4oa^i;d
+zd6e;K1PEvH80m@*rLFLN!8|7R^0?^7#t32N#1Cws=Te|CT~X{p-!n~sce|4a`52~(
+zpuOvG;$GBLW#d&58XIbLW8{Nx2oTLr`|=xOJgmT$Nd<=MvkKPblRx%kT5>t1=9f()
+z31F^#+`jpcW}w-l*el=ev=7uwvz|S+JKxO_U9hx!DETV(F;fZmQWRHNh=10a82IgB
+z=KE7eU0@Y^w3>MBx@2a9pH(y+1L|3g4;=zr$=jQH))04lk00qcvR-(H&W8p8hIPVN
+zSrNVk-_d5AQ*nJC>tEXbhy-cDKEd9Bb+fEt5v6?dR=Vq`oG>-0p+xr<W@xmfQoZ5n
+zJ0mV)*}T&H?t0d_A!ZFY_%O;Rp|Qx}O(XS_h8yK`yS7jw4B&#wRaH)1ulB!ww@oR|
+zNCt*$R~<LMW%uO7Xw7{aqJv|+n81KzMT*$9T4pQ^@FY?#|Moy7Up=b3oD!t^(oe~{
+zf6<eI04G|=U7um1Q5t0op}XVqN)HpTNbvqqSqqf1G>&+#%%hY;8zVz^@2$~H-ffB-
+zHuuv_;z9sywn$+!k6H%(M-A5iYhGLRAWav6Q9l$K9KLt6^PO>E34WwCq4Vxk;|_D-
+zRr?<CFP8#8?gqT8Dm=7r+A-@x!HLb$tYyg}(n{h_>fPOKkjDppH8sbQu&(pEy0+uJ
+zN2~mW^)_fw%*A!u$3O0${pGuBe`-xv(b^AiKvr40c)&|PafA_S#i0=L^d<Isf=F<@
+z1D&Vf!~OMUrOuuPC~|hliZDN`I?yE2Ljwl}<Q3?xESwIW?M%8a5G05I^3x2rp2YOg
+z!Eh@jT7z%yrQH1N_Dlf@2JTe185q_@bFEZeVL<=}9{On|9#!v5H_SOCP+{bVQ4VEA
+z(XS;mCw^IFg?hgU_xD=5zR`CZ`3IuGn9igQ)E})<j8*h9__s@3_mB<)aM#r6Cyl0c
+zBYj<`%4J>WQBBdYqXsVONKjOQ>6(4ijPHW^76=lczU%n^^r*RNoT2>v-~R#pUj`h+
+ng#b|c{$Cvaf4lwD6I57Z)AsuBk;}gzeSp4>iFSdeUC93e($dxQ
+
+literal 0
+HcmV?d00001
+
+diff --git a/pause/index.html b/pause/index.html
+new file mode 100644
+index 0000000..e5d2131
+--- /dev/null
++++ b/pause/index.html
+@@ -0,0 +1,637 @@
++<!DOCTYPE html>
++<html lang="ja">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
++<title>ひと息の待合室 — Waiting Room</title>
++<meta name="theme-color" content="#27311f">
++<link rel="manifest" href="manifest.json">
++<link rel="apple-touch-icon" href="icon-192.png">
++<meta name="apple-mobile-web-app-capable" content="yes">
++<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
++<meta name="apple-mobile-web-app-title" content="待合室">
++<style>
++  :root{
++    --wall:#33402f;
++    --wall-dark:#27311f;
++    --wood:#7a5230;
++    --wood-dark:#5b3c20;
++    --wood-light:#9a6b3f;
++    --brass:#c9a227;
++    --paper:#f3e9d2;
++    --ink:#1c1714;
++  }
++  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
++  html,body{height:100%}
++  body{
++    margin:0;
++    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
++    background:
++      radial-gradient(ellipse at 50% -10%, rgba(255,220,150,.18), transparent 60%),
++      linear-gradient(var(--wall), var(--wall-dark));
++    background-attachment:fixed;
++    color:var(--paper);
++    display:flex;flex-direction:column;
++    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
++  }
++  header{
++    text-align:center;padding:18px 16px 8px;
++  }
++  h1{
++    margin:0;font-size:1.05rem;font-weight:normal;
++    letter-spacing:.34em;text-indent:.34em;
++    color:var(--paper);
++  }
++  h1 .sub{
++    display:block;margin-top:6px;
++    font-size:.62rem;letter-spacing:.24em;text-indent:.24em;
++    color:rgba(243,233,210,.5);
++  }
++  main{flex:1;display:flex;flex-direction:column;padding:0 18px 24px;max-width:520px;width:100%;margin:0 auto}
++  .view{display:none;flex:1;flex-direction:column}
++  .view.on{display:flex}
++
++  /* ---------- 共通の部品 ---------- */
++  .btn{
++    font-family:inherit;font-size:.9rem;letter-spacing:.12em;
++    padding:14px 18px;border-radius:9px;cursor:pointer;
++    border:1px solid var(--brass);
++    background:linear-gradient(#3a2c14,#241a0a);
++    color:var(--paper);
++    width:100%;
++  }
++  .btn:active{transform:translateY(1px)}
++  .btn.quiet{
++    border-color:rgba(243,233,210,.22);
++    background:rgba(255,255,255,.04);
++    color:rgba(243,233,210,.82);
++  }
++  .btn.plain{
++    border:none;background:none;color:rgba(243,233,210,.5);
++    font-size:.76rem;letter-spacing:.1em;padding:10px;
++  }
++  .note{
++    font-size:.72rem;line-height:1.9;letter-spacing:.06em;
++    color:rgba(243,233,210,.45);text-align:center;
++  }
++
++  /* ---------- 入口 ---------- */
++  .breathe-btn{
++    margin:26px auto 8px;
++    width:190px;height:190px;border-radius:50%;
++    border:1px solid var(--brass);
++    background:radial-gradient(circle at 50% 38%, rgba(243,233,210,.14), rgba(0,0,0,.28));
++    color:var(--paper);font-family:inherit;
++    font-size:.98rem;letter-spacing:.22em;text-indent:.22em;
++    cursor:pointer;
++    box-shadow:0 0 44px rgba(201,162,39,.14) inset;
++  }
++  .breathe-btn:active{transform:scale(.98)}
++
++  .record{
++    margin:12px auto 22px;display:flex;gap:0;
++    border-top:1px solid rgba(201,162,39,.28);
++    border-bottom:1px solid rgba(201,162,39,.28);
++    width:100%;
++  }
++  .record div{flex:1;text-align:center;padding:12px 4px}
++  .record div + div{border-left:1px solid rgba(243,233,210,.12)}
++  .record b{display:block;font-size:1.32rem;font-weight:normal;color:var(--brass);letter-spacing:.04em}
++  .record span{font-size:.62rem;letter-spacing:.14em;color:rgba(243,233,210,.5)}
++
++  .section-title{
++    font-size:.72rem;letter-spacing:.2em;color:rgba(243,233,210,.55);
++    margin:6px 0 10px;display:flex;align-items:center;gap:10px;
++  }
++  .section-title::after{content:"";flex:1;height:1px;background:rgba(243,233,210,.14)}
++
++  .queue{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:8px}
++  .queue li{
++    background:linear-gradient(180deg, rgba(243,233,210,.94), rgba(226,214,186,.94));
++    color:var(--ink);border-radius:5px;
++    padding:11px 12px;display:flex;align-items:center;gap:10px;
++    box-shadow:0 2px 8px rgba(0,0,0,.28);
++    border-left:6px solid var(--wood);
++  }
++  .queue .t{flex:1;min-width:0;font-size:.82rem;line-height:1.5}
++  .queue .t small{display:block;font-size:.62rem;color:rgba(28,23,20,.5);margin-top:3px;
++    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++  .queue button{
++    font-family:inherit;font-size:.7rem;letter-spacing:.1em;
++    border:1px solid rgba(28,23,20,.3);background:rgba(255,255,255,.4);
++    color:var(--ink);border-radius:6px;padding:8px 10px;cursor:pointer;flex:none;
++  }
++  .empty{
++    color:rgba(243,233,210,.38);font-size:.74rem;line-height:2;
++    text-align:center;padding:14px 0 20px;
++  }
++
++  /* ---------- 待合 ---------- */
++  .wait-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px}
++  .ring{
++    width:200px;height:200px;border-radius:50%;
++    border:1px solid rgba(201,162,39,.55);
++    display:flex;align-items:center;justify-content:center;
++    position:relative;margin-bottom:6px;
++  }
++  .ring .fill{
++    position:absolute;inset:0;border-radius:50%;
++    background:radial-gradient(circle, rgba(243,233,210,.18), rgba(243,233,210,.03) 70%);
++    animation:breathe 10s ease-in-out infinite;
++  }
++  @keyframes breathe{
++    0%   {transform:scale(.55)}
++    40%  {transform:scale(1)}
++    100% {transform:scale(.55)}
++  }
++  .ring .count{position:relative;font-size:2.1rem;letter-spacing:.06em;color:var(--paper)}
++  .ring .count small{display:block;text-align:center;font-size:.6rem;letter-spacing:.2em;color:rgba(243,233,210,.5);margin-top:4px}
++  .breath-word{font-size:.78rem;letter-spacing:.34em;text-indent:.34em;color:rgba(243,233,210,.62);height:1.4em}
++
++  .card{
++    margin:22px 0 6px;width:100%;
++    background:linear-gradient(180deg, rgba(243,233,210,.95), rgba(228,216,188,.95));
++    color:var(--ink);border-radius:6px;padding:20px 18px;
++    box-shadow:0 6px 20px rgba(0,0,0,.3);
++    border-top:3px solid var(--brass);
++    text-align:center;
++  }
++  .card .label{font-size:.6rem;letter-spacing:.24em;color:rgba(28,23,20,.45);display:block;margin-bottom:10px}
++  .card .body{font-size:1rem;line-height:1.9;letter-spacing:.04em}
++
++  .keeping{
++    width:100%;margin-top:14px;padding:11px 12px;border-radius:5px;
++    background:rgba(0,0,0,.22);border:1px dashed rgba(243,233,210,.22);
++    font-size:.72rem;line-height:1.7;color:rgba(243,233,210,.62);
++  }
++  .keeping b{display:block;font-weight:normal;color:rgba(243,233,210,.9);font-size:.78rem;margin-bottom:3px}
++  .keeping span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.62rem;color:rgba(243,233,210,.4)}
++
++  /* ---------- 選ぶ ---------- */
++  .choose-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px}
++  .choose-lead{text-align:center;font-size:.9rem;line-height:2;letter-spacing:.08em;margin-bottom:6px}
++  .choose-lead small{display:block;font-size:.68rem;color:rgba(243,233,210,.45);letter-spacing:.14em;margin-top:8px}
++
++  /* ---------- 知らせ ---------- */
++  #toast{
++    position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);
++    background:rgba(20,26,18,.95);border:1px solid var(--brass);
++    color:var(--paper);font-size:.76rem;letter-spacing:.08em;
++    padding:11px 18px;border-radius:8px;
++    opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:88vw;text-align:center;
++  }
++  #toast.show{opacity:1;transform:translate(-50%,0)}
++
++  footer{
++    text-align:center;padding:4px 16px 18px;
++  }
++  footer a{
++    color:rgba(243,233,210,.5);font-size:.72rem;letter-spacing:.14em;text-decoration:none;
++    border-bottom:1px solid rgba(201,162,39,.35);padding-bottom:2px;
++  }
++  @media (prefers-reduced-motion: reduce){
++    .ring .fill{animation:none;transform:scale(.8)}
++  }
++</style>
++</head>
++<body>
++
++<header>
++  <h1>ひと息の待合室<span class="sub">WAITING ROOM</span></h1>
++</header>
++
++<main>
++  <!-- ========== 入口 ========== -->
++  <section id="viewHome" class="view on">
++    <button class="breathe-btn" id="btnStart">ひと息つく</button>
++    <p class="note" id="homeLead">見たくなったものは、ここで一分だけ預かります</p>
++
++    <div class="record">
++      <div><b id="recStreak">0</b><span>れんぞく日数</span></div>
++      <div><b id="recToday">0</b><span>きょうの一息</span></div>
++      <div><b id="recSaved">0</b><span>つうさん分</span></div>
++    </div>
++
++    <div class="section-title">預かりもの</div>
++    <ul class="queue" id="queueList"></ul>
++    <p class="empty" id="queueEmpty">いまは何も預かっていません。<br>共有メニューから送ると、ここで待たせておけます。</p>
++  </section>
++
++  <!-- ========== 待合 ========== -->
++  <section id="viewWait" class="view">
++    <div class="wait-wrap">
++      <div class="ring">
++        <div class="fill"></div>
++        <div class="count"><span id="countNum">60</span><small>SECONDS</small></div>
++      </div>
++      <div class="breath-word" id="breathWord">吸う</div>
++
++      <div class="card">
++        <span class="label">いま、かわりにできること</span>
++        <div class="body" id="cardBody"></div>
++      </div>
++
++      <div class="keeping" id="keeping" hidden>
++        <b id="keepTitle"></b>
++        <span id="keepUrl"></span>
++      </div>
++    </div>
++    <button class="btn plain" id="btnSkip" hidden>待たずに決める</button>
++  </section>
++
++  <!-- ========== 選ぶ ========== -->
++  <section id="viewChoose" class="view">
++    <div class="choose-wrap">
++      <p class="choose-lead" id="chooseLead"></p>
++      <button class="btn" id="btnShelf">本棚にしまう</button>
++      <button class="btn quiet" id="btnOpen">やっぱり、いま見る</button>
++      <button class="btn quiet" id="btnDrop">もういい、捨てる</button>
++      <button class="btn plain" id="btnHome">入口にもどる</button>
++    </div>
++  </section>
++</main>
++
++<footer><a href="../index.html">わたしの蔵書館へ</a></footer>
++<div id="toast"></div>
++
++<script>
++(function(){
++  "use strict";
++
++  // ====== 蔵書館とやりとりするための約束ごと ======
++  const BRIDGE_KEY = "scroll-bridge-v1";   // スクロール制限アプリ・待合室・蔵書館で共有する
++  const SHELF_KEY  = "library-data-v2";    // 蔵書館の蔵書データ(同じオリジンなので直接読み書きできる)
++  const CHANNEL    = "scroll-bridge";      // 開いている他の画面へ知らせるための通り道
++  const LATER_WALL = "あとで読む";          // 待合室から届いた本を並べる壁
++  const TOTAL_GB   = 512;                  // 蔵書館(ブラウザ版)の書庫の広さ
++  const WAIT_SEC   = 60;
++
++  const DEFAULT_WALLS = ["北の壁","東の壁","南の壁","西の壁"];
++  const TYPE_COLOR = { site:"#2f4a6b", video:"#7a2e2a", file:"#3c5a3a", memo:"#a8842c" };
++  const TYPE_SIZE  = { site:2, video:3, file:2, memo:1 };
++  const VIDEO_HOSTS = ["youtube.com","youtu.be","nicovideo.jp","vimeo.com","tiktok.com","twitch.tv","bilibili.com"];
++
++  // ====== 一分のあいだにできること ======
++  const CARDS = [
++    "水をコップに一杯、ゆっくり飲む",
++    "窓の外の、いちばん遠いものを見る",
++    "肩をぐっと上げて、すとんと落とす。三回",
++    "机の上のものを、三つだけ元の場所へ",
++    "目を閉じて、聞こえる音を三つ数える",
++    "立ち上がって、部屋をひとまわり",
++    "手を洗う。水の温度に気づいてみる",
++    "背筋を伸ばして、天井を見上げる",
++    "窓かカーテンを開けて、空気を入れかえる",
++    "今日よかったことを、ひとつ思い出す",
++    "足の裏が床に触れている感じに集中する",
++    "明日の自分に、一行だけメモを残す",
++    "遠くを見て、目のちからを抜く",
++    "深く吸って、長く吐く。それだけでいい",
++  ];
++
++  // ====== 記録の読み書き ======
++  const blank = () => ({
++    version: 1,
++    savedMinutes: 0,
++    streak: { count: 0, lastDate: "" },
++    today: { date: "", count: 0 },
++    stats: { paused: 0, stashed: 0, opened: 0, discarded: 0 },
++    queue: [],
++    log: [],
++  });
++  let bridge = blank();
++  let memoryOnly = false;
++
++  function loadBridge(){
++    try{
++      const v = localStorage.getItem(BRIDGE_KEY);
++      if(v) bridge = Object.assign(blank(), JSON.parse(v));
++      if(!Array.isArray(bridge.queue)) bridge.queue = [];
++      if(!bridge.streak) bridge.streak = { count:0, lastDate:"" };
++      if(!bridge.today)  bridge.today  = { date:"", count:0 };
++      if(!bridge.stats)  bridge.stats  = { paused:0, stashed:0, opened:0, discarded:0 };
++    }catch(e){ memoryOnly = true; }
++  }
++  function saveBridge(){
++    if(memoryOnly) return;
++    try{
++      localStorage.setItem(BRIDGE_KEY, JSON.stringify(bridge));
++      notify({ type:"bridge-updated" });
++    }catch(e){ memoryOnly = true; }
++  }
++  function notify(msg){
++    try{
++      const ch = new BroadcastChannel(CHANNEL);
++      ch.postMessage(msg);
++      ch.close();
++    }catch(e){ /* 対応していない環境では何もしない */ }
++  }
++
++  // ====== 小道具 ======
++  const $ = id => document.getElementById(id);
++  const today = () => new Date().toISOString().slice(0,10);
++  function toast(msg){
++    const t = $("toast"); t.textContent = msg; t.classList.add("show");
++    clearTimeout(toast._tm);
++    toast._tm = setTimeout(()=>t.classList.remove("show"), 2400);
++  }
++  function show(name){
++    ["Home","Wait","Choose"].forEach(v=>{
++      $("view"+v).classList.toggle("on", v === name);
++    });
++    window.scrollTo(0,0);
++  }
++  function firstUrl(text){
++    if(!text) return "";
++    const m = String(text).match(/https?:\/\/[^\s"'<>]+/);
++    return m ? m[0] : "";
++  }
++  function hostOf(url){
++    try{ return new URL(url).hostname.replace(/^www\./, ""); }catch(e){ return ""; }
++  }
++  function guessType(url){
++    if(!url) return "memo";
++    const h = hostOf(url);
++    return VIDEO_HOSTS.some(v => h === v || h.endsWith("." + v)) ? "video" : "site";
++  }
++  function titleFor(raw, url){
++    let t = (raw || "").trim();
++    if(!t) t = hostOf(url) || "名もなき預かりもの";
++    return t.length > 40 ? t.slice(0,39) + "…" : t;
++  }
++
++  // ====== 蔵書館へ本をしまう ======
++  function addToShelf(item){
++    let data = null;
++    try{
++      const raw = localStorage.getItem(SHELF_KEY);
++      if(raw) data = JSON.parse(raw);
++    }catch(e){ return { ok:false, reason:"broken" }; }
++
++    const walls = (data && Array.isArray(data.walls) && data.walls.length)
++      ? data.walls : DEFAULT_WALLS.map(n => ({ name:n }));
++    const books = (data && Array.isArray(data.books)) ? data.books : [];
++
++    let wall = walls.findIndex(w => w && w.name === LATER_WALL);
++    if(wall < 0){ walls.push({ name: LATER_WALL }); wall = walls.length - 1; }
++
++    const type = guessType(item.url);
++    const size = TYPE_SIZE[type] || 1;
++    const used = books.reduce((s,b)=> s + (b.size || 0), 0);
++    if(used + size > TOTAL_GB) return { ok:false, reason:"full" };
++
++    books.push({
++      id: Date.now() + "" + Math.floor(Math.random()*999),
++      title: item.title,
++      type, url: item.url || "",
++      size, wall,
++      color: TYPE_COLOR[type],
++      deco: "label",
++      lean: Math.random() < 0.12,
++    });
++
++    try{
++      localStorage.setItem(SHELF_KEY, JSON.stringify({ walls, books }));
++    }catch(e){ return { ok:false, reason:"storage" }; }
++
++    notify({ type:"book-added", title:item.title, wall:LATER_WALL });
++    return { ok:true, wall: LATER_WALL };
++  }
++
++  // ====== 入口の描画 ======
++  function renderHome(){
++    if(bridge.today.date !== today()) bridge.today = { date: today(), count: 0 };
++    $("recStreak").textContent = bridge.streak.count;
++    $("recToday").textContent  = bridge.today.count;
++    $("recSaved").textContent  = bridge.savedMinutes;
++
++    const list = $("queueList");
++    list.innerHTML = "";
++    bridge.queue.forEach(item=>{
++      const li = document.createElement("li");
++      li.style.borderLeftColor = TYPE_COLOR[guessType(item.url)];
++
++      const t = document.createElement("div");
++      t.className = "t";
++      t.textContent = item.title;
++      const s = document.createElement("small");
++      s.textContent = item.url || "(URLなし)";
++      t.appendChild(s);
++
++      const b = document.createElement("button");
++      b.textContent = "ひらく";
++      b.addEventListener("click", ()=> startWait(item));
++
++      li.appendChild(t); li.appendChild(b);
++      list.appendChild(li);
++    });
++    $("queueEmpty").hidden = bridge.queue.length > 0;
++    $("homeLead").textContent = memoryOnly
++      ? "この端末では記録を保存できません(履歴を残さない設定かもしれません)"
++      : "見たくなったものは、ここで一分だけ預かります";
++  }
++
++  // ====== 待合 ======
++  let current = null;     // いま預かっているもの(なければ null)
++  let timer = null;
++  let left = WAIT_SEC;
++
++  function startWait(item){
++    current = item || null;
++    left = WAIT_SEC;
++    $("countNum").textContent = left;
++    $("cardBody").textContent = CARDS[Math.floor(Math.random()*CARDS.length)];
++    $("btnSkip").hidden = true;
++
++    const keep = $("keeping");
++    if(current){
++      keep.hidden = false;
++      $("keepTitle").textContent = current.title;
++      $("keepUrl").textContent = current.url || "(URLなし)";
++    }else{
++      keep.hidden = true;
++    }
++
++    show("Wait");
++    clearInterval(timer);
++    timer = setInterval(tick, 1000);
++    tick(true);
++  }
++
++  function tick(first){
++    if(!first) left--;
++    if(left <= 0){ finishWait(true); return; }
++    $("countNum").textContent = left;
++    // 吸う4秒・吐く6秒の十秒ひとまわり(輪の動きと合わせる)
++    const phase = (WAIT_SEC - left) % 10;
++    $("breathWord").textContent = phase < 4 ? "吸う" : "吐く";
++    if(left <= WAIT_SEC - 15) $("btnSkip").hidden = false;
++  }
++
++  function finishWait(completed){
++    clearInterval(timer);
++    if(completed){
++      // 一分待てた分だけ記録する
++      if(bridge.today.date !== today()) bridge.today = { date: today(), count: 0 };
++      bridge.today.count++;
++      bridge.savedMinutes++;
++      bridge.stats.paused++;
++      const d = today();
++      if(bridge.streak.lastDate !== d){
++        const y = new Date(Date.now() - 86400000).toISOString().slice(0,10);
++        bridge.streak.count = (bridge.streak.lastDate === y) ? bridge.streak.count + 1 : 1;
++        bridge.streak.lastDate = d;
++      }
++      saveBridge();
++    }
++    showChoose(completed);
++  }
++
++  // ====== 選ぶ ======
++  function showChoose(completed){
++    const lead = $("chooseLead");
++    const has = !!current;
++    $("btnShelf").hidden = !has;
++    $("btnOpen").hidden  = !has;
++    $("btnDrop").hidden  = !has;
++    $("btnHome").textContent = has ? "あとで決める" : "入口にもどる";
++
++    if(has){
++      lead.innerHTML = "";
++      lead.append(completed ? "一分、待てました。" : "どうしますか。");
++      const s = document.createElement("small");
++      s.textContent = current.title;
++      lead.appendChild(s);
++    }else{
++      lead.innerHTML = "";
++      lead.append(completed ? "一分、待てました。" : "おつかれさまでした。");
++      const s = document.createElement("small");
++      s.textContent = "そのまま画面を閉じて大丈夫です";
++      lead.appendChild(s);
++    }
++    show("Choose");
++  }
++
++  function dropFromQueue(id){
++    bridge.queue = bridge.queue.filter(q => q.id !== id);
++  }
++  function logAction(action){
++    bridge.log.unshift({ at: new Date().toISOString(), action });
++    bridge.log = bridge.log.slice(0, 50);
++  }
++
++  // ====== 出来事 ======
++  $("btnStart").addEventListener("click", ()=> startWait(null));
++  $("btnSkip").addEventListener("click", ()=> finishWait(false));
++
++  $("btnShelf").addEventListener("click", ()=>{
++    if(!current) return;
++    const r = addToShelf(current);
++    if(!r.ok){
++      toast(r.reason === "full"
++        ? "書庫の容量が足りません。蔵書館で何か処分しましょう"
++        : "蔵書館へしまえませんでした");
++      return;
++    }
++    bridge.stats.stashed++;
++    dropFromQueue(current.id);
++    logAction("stashed");
++    saveBridge();
++    current = null;
++    renderHome(); show("Home");
++    toast("「" + r.wall + "」の棚に並べました");
++  });
++
++  $("btnOpen").addEventListener("click", ()=>{
++    if(!current) return;
++    const url = current.url;
++    bridge.stats.opened++;
++    dropFromQueue(current.id);
++    logAction("opened");
++    saveBridge();
++    current = null;
++    renderHome(); show("Home");
++    if(url) window.open(url, "_blank", "noopener");
++    else toast("URLがありません");
++  });
++
++  $("btnDrop").addEventListener("click", ()=>{
++    if(!current) return;
++    bridge.stats.discarded++;
++    dropFromQueue(current.id);
++    logAction("discarded");
++    saveBridge();
++    current = null;
++    renderHome(); show("Home");
++    toast("預かりものを捨てました");
++  });
++
++  $("btnHome").addEventListener("click", ()=>{
++    clearInterval(timer);
++    current = null;
++    renderHome(); show("Home");
++  });
++
++  // 待合の途中で画面を離れたら、数え直しにする(こっそり進めない)
++  document.addEventListener("visibilitychange", ()=>{
++    if(document.hidden && $("viewWait").classList.contains("on")){
++      clearInterval(timer);
++      left = WAIT_SEC;
++      $("countNum").textContent = left;
++      timer = setInterval(tick, 1000);
++    }
++  });
++
++  // 他の画面(蔵書館・スクロール制限アプリ)からの知らせ
++  try{
++    const ch = new BroadcastChannel(CHANNEL);
++    ch.onmessage = (e)=>{
++      const d = e.data || {};
++      if(d.type === "queued" || d.type === "bridge-updated"){
++        loadBridge();
++        if($("viewHome").classList.contains("on")) renderHome();
++      }
++    };
++  }catch(e){}
++
++  // ====== 受け取り(共有メニュー・スクロール制限アプリからの呼び出し) ======
++  function intake(){
++    const p = new URLSearchParams(location.search);
++    const url = p.get("url") || firstUrl(p.get("text")) || "";
++    const raw = p.get("title") || (url ? "" : (p.get("text") || ""));
++    const from = p.get("from") || "";
++
++    // 見た目を汚さないよう、受け取ったら住所から消しておく
++    if(location.search) history.replaceState(null, "", location.pathname);
++
++    if(url || raw){
++      const item = {
++        id: Date.now() + "" + Math.floor(Math.random()*999),
++        title: titleFor(raw, url),
++        url,
++        addedAt: new Date().toISOString(),
++      };
++      bridge.queue.unshift(item);
++      bridge.queue = bridge.queue.slice(0, 50);
++      logAction("queued");
++      saveBridge();
++      renderHome();
++      startWait(item);
++      return;
++    }
++    renderHome();
++    // スクロール制限アプリから飛んできたときは、そのまま一分に入る
++    if(from) startWait(null);
++  }
++
++  loadBridge();
++  intake();
++
++  // ====== オフライン対応(PWA) ======
++  if("serviceWorker" in navigator && location.protocol === "https:"){
++    navigator.serviceWorker.register("sw.js").catch(()=>{});
++  }
++})();
++</script>
++</body>
++</html>
+diff --git a/pause/manifest.json b/pause/manifest.json
+new file mode 100644
+index 0000000..1f0c879
+--- /dev/null
++++ b/pause/manifest.json
+@@ -0,0 +1,25 @@
++{
++  "name": "ひと息の待合室",
++  "short_name": "待合室",
++  "description": "見たくなったものを一分だけ預かって、その先を落ち着いて選ぶための小さな待合室",
++  "start_url": "./index.html",
++  "scope": "./",
++  "display": "standalone",
++  "orientation": "portrait",
++  "background_color": "#27311f",
++  "theme_color": "#27311f",
++  "icons": [
++    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
++    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
++  ],
++  "share_target": {
++    "action": "./index.html",
++    "method": "GET",
++    "enctype": "application/x-www-form-urlencoded",
++    "params": {
++      "title": "title",
++      "text": "text",
++      "url": "url"
++    }
++  }
++}
+diff --git a/pause/sw.js b/pause/sw.js
+new file mode 100644
+index 0000000..3ecdd3c
+--- /dev/null
++++ b/pause/sw.js
+@@ -0,0 +1,43 @@
++// ひと息の待合室 — オフライン対応
++const CACHE = "waiting-room-v1";
++const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
++
++self.addEventListener("install", (e) => {
++  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
++  self.skipWaiting();
++});
++
++self.addEventListener("activate", (e) => {
++  e.waitUntil(
++    caches.keys().then((keys) =>
++      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
++    )
++  );
++  self.clients.claim();
++});
++
++// キャッシュ優先・なければネットワーク(更新時は新しいファイルを取得して差し替え)
++self.addEventListener("fetch", (e) => {
++  const url = new URL(e.request.url);
++  // 共有メニューからの受け取り(?url=...)は毎回 index.html を返す
++  if (e.request.mode === "navigate" && url.origin === location.origin) {
++    e.respondWith(
++      caches.match("./index.html").then((cached) => cached || fetch(e.request))
++    );
++    return;
++  }
++  e.respondWith(
++    caches.match(e.request).then((cached) => {
++      const fresh = fetch(e.request)
++        .then((res) => {
++          if (res.ok && e.request.method === "GET" && url.origin === location.origin) {
++            const copy = res.clone();
++            caches.open(CACHE).then((c) => c.put(e.request, copy));
++          }
++          return res;
++        })
++        .catch(() => cached);
++      return cached || fresh;
++    })
++  );
++});
+-- 
+2.43.0
+
+
+From 8ded66d9ecd74de3a6272cff71d39f6f9a48ff87 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 31 Jul 2026 16:55:35 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?=E6=9C=AC=E3=81=ABPDF=E3=81=AA=E3=81=A9?=
+ =?UTF-8?q?=E3=81=AE=E3=83=95=E3=82=A1=E3=82=A4=E3=83=AB=E3=82=92=E7=B4=8D?=
+ =?UTF-8?q?=E3=82=81=E3=82=89=E3=82=8C=E3=82=8B=E3=82=88=E3=81=86=E3=81=AB?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+蔵書館の本に実体のファイルを紐づけられるようにし、待合室でも共有メニュー
+から届いたファイルを預かれるようにした。
+
+- filebox.js(新規・両アプリ共有): IndexedDB「library-files-v1」で
+  ファイルの実体を預かる。厚み・容量表示・種類の見分け・開く・渡すの世話も担当
+- 待合室: 共有メニューからのファイル受け取り(Web Share Target の POST を
+  サービスワーカーで受け、地下の倉庫に置いてから待合へ)、
+  「手元のファイルを預ける」からの選択、残量の目安の表示
+- 蔵書館: 「+ 本を増やす」に中身のファイルの欄。えらぶと題名・種類・厚みが
+  そのファイルに合う。詳細で「開く」「ほかのアプリへ」、処分すると中身も消える
+- 対応: PDF・画像・音声・動画・テキスト・EPUB・書庫・Officeの書類など
+- 渡せない端末では書き出し(ダウンロード)に切り替わる
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014qX9c1pCb74dgGLeoFKGZB
+---
+ README.txt          |   8 ++
+ filebox.js          | 175 ++++++++++++++++++++++++++++++++++++++++++++
+ index.html          | 107 ++++++++++++++++++++++++---
+ pause/README.txt    |  40 ++++++++--
+ pause/index.html    | 163 ++++++++++++++++++++++++++++++++++++-----
+ pause/manifest.json |  27 ++++++-
+ pause/sw.js         |  74 +++++++++++++++++--
+ sw.js               |   4 +-
+ 8 files changed, 548 insertions(+), 50 deletions(-)
+ create mode 100644 filebox.js
+
+diff --git a/README.txt b/README.txt
+index 7440914..3536b48 100644
+--- a/README.txt
++++ b/README.txt
+@@ -31,3 +31,11 @@
+   Windows: C:\Users\(あなたの名前)\.my-library.json
+   Mac:     /Users/(あなたの名前)/.my-library.json
+   ※ このファイルをコピーすれば、別のパソコンへ蔵書を引っ越しできます
++
++■ 本の中身(PDF・画像など)について
++  本にファイルの実体を納められます(「+ 本を増やす」の「中身のファイル」)。
++  この世話をするのが filebox.js で、デスクトップ版で使うときは index.html と
++  同じフォルダに置いてください。
++  ファイルの実体はウェブビューの中(IndexedDB)に入り、.my-library.json には
++  含まれません。引っ越しでは中身までは移らないので、大事なものは元のファイルも
++  残しておいてください。
+diff --git a/filebox.js b/filebox.js
+new file mode 100644
+index 0000000..db5f808
+--- /dev/null
++++ b/filebox.js
+@@ -0,0 +1,175 @@
++/* ============================================================
++   書庫の地下 — ファイルの実体を預かる小さな倉庫(IndexedDB)
++   「わたしの蔵書館」と「ひと息の待合室」で共有します。
++   同じオリジンに置いてあれば、どちらからでも同じ倉庫が見えます。
++   ============================================================ */
++(function(global){
++  "use strict";
++
++  const DB_NAME = "library-files-v1";
++  const STORE   = "files";   // 本の中身   {id, name, mime, bytes, blob, addedAt}
++  const INBOX   = "inbox";   // 届いたばかりで、まだ行き先の決まっていないもの
++
++  function openDB(){
++    return new Promise((resolve, reject)=>{
++      if(!global.indexedDB){ reject(new Error("no-indexeddb")); return; }
++      const rq = indexedDB.open(DB_NAME, 1);
++      rq.onupgradeneeded = ()=>{
++        const db = rq.result;
++        if(!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, {keyPath:"id"});
++        if(!db.objectStoreNames.contains(INBOX)) db.createObjectStore(INBOX, {keyPath:"id"});
++      };
++      rq.onsuccess = ()=> resolve(rq.result);
++      rq.onerror   = ()=> reject(rq.error);
++    });
++  }
++
++  function run(store, mode, fn){
++    return openDB().then(db => new Promise((resolve, reject)=>{
++      const t = db.transaction(store, mode);
++      let out;
++      const rq = fn(t.objectStore(store));
++      if(rq) rq.onsuccess = ()=> { out = rq.result; };
++      t.oncomplete = ()=> { db.close(); resolve(out); };
++      t.onerror    = ()=> { db.close(); reject(t.error); };
++      t.onabort    = ()=> { db.close(); reject(t.error || new Error("aborted")); };
++    }));
++  }
++
++  const newId = ()=> Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
++
++  // ---------- 本の中身 ----------
++  const save   = rec => run(STORE, "readwrite", s => s.put(rec)).then(()=> rec.id);
++  const load   = id  => run(STORE, "readonly",  s => s.get(id));
++  const remove = id  => run(STORE, "readwrite", s => s.delete(id));
++
++  // ---------- 届いたばかりのもの ----------
++  const inboxAdd = rec => run(INBOX, "readwrite", s => s.put(rec)).then(()=> rec.id);
++  function inboxDrain(){
++    return run(INBOX, "readonly", s => s.getAll())
++      .then(items => run(INBOX, "readwrite", s => s.clear()).then(()=> items || []))
++      .catch(()=> []);
++  }
++
++  // ---------- 見た目のための小道具 ----------
++  const GB = 1024 * 1024 * 1024;
++
++  // 本の厚み(蔵書館の目盛りはGB単位なので、切り上げて最低1GB)
++  function thickness(bytes){
++    return Math.max(1, Math.min(40, Math.ceil((bytes || 0) / GB)));
++  }
++
++  function humanSize(bytes){
++    const b = bytes || 0;
++    if(b >= GB) return (b / GB).toFixed(1) + " GB";
++    if(b >= 1024 * 1024) return (b / 1024 / 1024).toFixed(1) + " MB";
++    if(b >= 1024) return Math.round(b / 1024) + " KB";
++    return b + " B";
++  }
++
++  // 拡張子やMIMEから、人が読める種類の名前をつくる
++  const MIME_NAMES = [
++    [/^application\/pdf/,                         "PDF"],
++    [/^image\/svg/,                               "SVG画像"],
++    [/^image\//,                                  "画像"],
++    [/^audio\//,                                  "音声"],
++    [/^video\//,                                  "動画"],
++    [/^text\/markdown/,                           "マークダウン"],
++    [/^text\/csv/,                                "CSV"],
++    [/^text\/html/,                               "HTML"],
++    [/^text\//,                                   "テキスト"],
++    [/^application\/epub/,                        "EPUB"],
++    [/^application\/(zip|x-zip|x-7z|x-tar|gzip)/, "書庫ファイル"],
++    [/^application\/json/,                        "JSON"],
++    [/wordprocessingml|msword/,                   "Word文書"],
++    [/spreadsheetml|ms-excel/,                    "表計算"],
++    [/presentationml|ms-powerpoint/,              "スライド"],
++    [/^font\//,                                   "フォント"],
++  ];
++  const EXT_NAMES = {
++    pdf:"PDF", epub:"EPUB", txt:"テキスト", md:"マークダウン", csv:"CSV",
++    zip:"書庫ファイル", png:"画像", jpg:"画像", jpeg:"画像", gif:"画像", webp:"画像",
++    heic:"画像", svg:"SVG画像", mp3:"音声", m4a:"音声", wav:"音声", flac:"音声",
++    mp4:"動画", mov:"動画", webm:"動画", docx:"Word文書", xlsx:"表計算", pptx:"スライド",
++  };
++  function kindName(mime, name){
++    for(const [re, label] of MIME_NAMES){ if(re.test(mime || "")) return label; }
++    const ext = (name || "").split(".").pop().toLowerCase();
++    return EXT_NAMES[ext] || "ファイル";
++  }
++
++  // 蔵書館の四つの種類(site/video/file/memo)のどれに置くか
++  function shelfType(mime, name){
++    const kind = kindName(mime, name);
++    return (kind === "動画" || kind === "音声") ? "video" : "file";
++  }
++
++  // 拡張子を落としたタイトル
++  function titleFromName(name){
++    const t = (name || "").replace(/\.[^.]{1,8}$/, "").trim();
++    return t || name || "名もなきファイル";
++  }
++
++  // ブラウザに置ける残りの目安
++  function usage(){
++    if(!global.navigator || !navigator.storage || !navigator.storage.estimate){
++      return Promise.resolve(null);
++    }
++    return navigator.storage.estimate().catch(()=> null);
++  }
++  // 消えにくくしてもらえるよう、そっとお願いしておく
++  function askPersist(){
++    if(!global.navigator || !navigator.storage || !navigator.storage.persist) return Promise.resolve(false);
++    return navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(()=> false);
++  }
++
++  // 新しいタブで開く(PDFや画像はブラウザがそのまま見せてくれる)
++  function openFile(rec){
++    if(!rec || !rec.blob) return false;
++    const url = URL.createObjectURL(rec.blob);
++    let opened = false;
++    try{
++      // noopener を付けると窓の有無が分からなくなるので、ここでは付けない
++      // (自分でつくったblobなので、外のページへ渡ることはない)
++      opened = !!global.open(url, "_blank");
++    }catch(e){ opened = false; }
++    if(!opened && global.document){
++      // 窓を止められたときは、リンクを踏んだことにする
++      const a = document.createElement("a");
++      a.href = url; a.target = "_blank"; a.rel = "noopener";
++      document.body.appendChild(a); a.click(); a.remove();
++      opened = true;
++    }
++    setTimeout(()=> URL.revokeObjectURL(url), 60000);
++    return opened;
++  }
++
++  // 他のアプリへ渡す(できなければ保存に切り替える)
++  function shareFile(rec){
++    if(!rec || !rec.blob) return Promise.resolve("none");
++    const file = new File([rec.blob], rec.name || "file", { type: rec.mime || rec.blob.type });
++    if(global.navigator && navigator.canShare && navigator.canShare({ files:[file] })){
++      return navigator.share({ files:[file], title: rec.name })
++        .then(()=> "shared")
++        .catch(err => (err && err.name === "AbortError") ? "cancelled" : downloadFile(rec));
++    }
++    return Promise.resolve(downloadFile(rec));
++  }
++
++  function downloadFile(rec){
++    if(!rec || !rec.blob || !global.document) return "none";
++    const url = URL.createObjectURL(rec.blob);
++    const a = document.createElement("a");
++    a.href = url; a.download = rec.name || "file";
++    document.body.appendChild(a); a.click(); a.remove();
++    setTimeout(()=> URL.revokeObjectURL(url), 60000);
++    return "downloaded";
++  }
++
++  global.FileBox = {
++    newId, save, load, remove,
++    inboxAdd, inboxDrain,
++    thickness, humanSize, kindName, shelfType, titleFromName,
++    usage, askPersist, openFile, shareFile, downloadFile,
++  };
++})(typeof self !== "undefined" ? self : this);
+diff --git a/index.html b/index.html
+index bb52399..3d452b5 100644
+--- a/index.html
++++ b/index.html
+@@ -211,7 +211,9 @@
+     display:flex;justify-content:center;padding-top:12px;
+     box-shadow:inset -3px 0 4px rgba(0,0,0,.4);text-shadow:0 0 2px rgba(0,0,0,.6);
+   }
+-  .card-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
++  .card-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
++  .field .hint{font-size:.7rem;color:#8a7550;margin:5px 0 0;line-height:1.6}
++  .field input[type=file]{padding:7px 8px;font-size:.8rem;background:#fffdf6}
+   .btn.ghost{background:transparent;color:#6b5430;border-color:#b9a577}
+   .btn.danger{background:transparent;color:#7a2e2a;border-color:#c08a86}
+   .detail-type{
+@@ -289,6 +291,11 @@
+       <label for="fUrl">URL(サイト・動画の場合)</label>
+       <input id="fUrl" type="url" placeholder="https://…">
+     </div>
++    <div class="field" id="fFileField">
++      <label for="fFile">中身のファイル(PDF・画像・音声など)</label>
++      <input id="fFile" type="file">
++      <p class="hint" id="fFileHint">えらぶと、この端末の中に本の中身として納めます</p>
++    </div>
+     <div class="field">
+       <label>背表紙の色</label>
+       <div class="swatches" id="fColors"></div>
+@@ -337,6 +344,7 @@
+     <div class="card-actions">
+       <button class="btn danger" id="dDelete">処分する</button>
+       <button class="btn ghost" id="dClose">閉じる</button>
++      <button class="btn ghost" id="dShare">ほかのアプリへ</button>
+       <button class="btn primary" id="dOpen">開く</button>
+     </div>
+   </div>
+@@ -344,6 +352,7 @@
+ 
+ <div class="toast" id="toast"></div>
+ 
++<script src="filebox.js"></script>
+ <script>
+ (() => {
+   // ====== 設定 ======
+@@ -388,6 +397,8 @@
+   let books = [];        // {id,title,type,url,size,wall,color,deco,lean}
+   let currentWall = 0;
+   let detailTarget = null;
++  let detailFile = null;                 // 詳細を開いている本の中身(ファイルのとき)
++  const hasBox = !!window.FileBox;       // 地下の倉庫(filebox.js)が使えるか
+   let shelfModalMode = "rename";   // "rename" | "add"
+   let memoryOnly = false;
+   let selColor = COLORS[0].hex;
+@@ -548,14 +559,21 @@
+       toast("書庫の容量が足りません。何か処分しましょう");
+       return false;
+     }
+-    books.push({
++    const book = {
+       id: Date.now() + "" + Math.floor(Math.random()*999),
+       title: data.title, type: data.type, url: data.url || "",
+       size: data.size, wall: data.wall ?? currentWall,
+       color: data.color || TYPE_INFO[data.type]?.color || "#a8842c",
+       deco: data.deco || "label",
+       lean: Math.random() < 0.12,
+-    });
++    };
++    if(data.fileId){                       // 本の中身は地下の倉庫(filebox.js)にある
++      book.fileId   = data.fileId;
++      book.fileName = data.fileName;
++      book.mime     = data.mime;
++      book.bytes    = data.bytes;
++    }
++    books.push(book);
+     await save();
+     renderGauge(); renderWall();
+     return true;
+@@ -607,14 +625,31 @@
+   function openDetail(id){
+     const b = books.find(x=>x.id===id); if(!b) return;
+     detailTarget = b;
++    detailFile = null;
+     $("dTitle").textContent = b.title;
+     const dt = $("dType");
+-    dt.textContent = TYPE_INFO[b.type]?.label || "メモ";
++    dt.textContent = (b.fileId && hasBox)
++      ? FileBox.kindName(b.mime, b.fileName)
++      : (TYPE_INFO[b.type]?.label || "メモ");
+     dt.style.background = b.color;
+-    $("dMeta").textContent = `厚み:${b.size} GB / 置き場所:${walls[b.wall].name}`;
++
++    let meta = `厚み:${b.size} GB / 置き場所:${walls[b.wall].name}`;
++    if(b.fileId && hasBox) meta += ` / 中身:${FileBox.humanSize(b.bytes)}`;
++    $("dMeta").textContent = meta;
++
+     const link = $("dLink");
+-    if(b.url){ link.href = b.url; link.textContent = b.url; $("dOpen").style.display=""; }
+-    else { link.removeAttribute("href"); link.textContent = "(URLなし)"; $("dOpen").style.display="none"; }
++    if(b.fileId){
++      link.removeAttribute("href");
++      link.textContent = b.fileName || "(この端末に納めたファイル)";
++      $("dOpen").style.display = "";
++      // 押した瞬間に開けるよう、中身は先に出しておく
++      if(hasBox) FileBox.load(b.fileId).then(r=>{ detailFile = r || null; }).catch(()=>{});
++    }else if(b.url){
++      link.href = b.url; link.textContent = b.url; $("dOpen").style.display = "";
++    }else{
++      link.removeAttribute("href"); link.textContent = "(URLなし)"; $("dOpen").style.display = "none";
++    }
++    $("dShare").style.display = (b.fileId && hasBox) ? "" : "none";
+     $("detailOverlay").classList.add("open");
+   }
+ 
+@@ -636,11 +671,29 @@
+   $("turnRight").addEventListener("click", ()=>turn(1));
+ 
+   $("addBtn").addEventListener("click", ()=>{
+-    $("fTitle").value=""; $("fUrl").value="";
++    $("fTitle").value=""; $("fUrl").value=""; $("fFile").value="";
++    $("fFileHint").textContent = "えらぶと、この端末の中に本の中身として納めます";
++    $("fFileField").hidden = !hasBox;
+     selColor = TYPE_INFO[$("fType").value].color; selDeco = "label";
+     syncPickers();
+     $("addOverlay").classList.add("open"); $("fTitle").focus();
+   });
++
++  // ファイルをえらんだら、題名・種類・厚みをそれに合わせる
++  $("fFile").addEventListener("change", e=>{
++    const f = (e.target.files || [])[0];
++    if(!f || !hasBox){ $("fFileHint").textContent = "えらぶと、この端末の中に本の中身として納めます"; return; }
++    if(!$("fTitle").value.trim()) $("fTitle").value = FileBox.titleFromName(f.name).slice(0,40);
++    const type = FileBox.shelfType(f.type, f.name);
++    $("fType").value = type;
++    selColor = TYPE_INFO[type].color;
++    const size = FileBox.thickness(f.size);
++    $("fSize").value = size;
++    $("fSizeOut").textContent = size + " GB";
++    $("fFileHint").textContent =
++      `${FileBox.kindName(f.type, f.name)} ・ ${FileBox.humanSize(f.size)} を納めます`;
++    syncPickers();
++  });
+   $("addCancel").addEventListener("click", ()=>$("addOverlay").classList.remove("open"));
+   $("fType").addEventListener("change", e=>{ selColor = TYPE_INFO[e.target.value].color; syncPickers(); });
+   $("fTitle").addEventListener("input", syncPickers);
+@@ -648,11 +701,34 @@
+   $("addSave").addEventListener("click", async ()=>{
+     const title = $("fTitle").value.trim();
+     if(!title){ toast("タイトルを入れてください"); return; }
+-    const ok = await addBook({
++
++    const data = {
+       title, type:$("fType").value, url:$("fUrl").value.trim(),
+       size:+$("fSize").value, color:selColor, deco:selDeco,
+-    });
++    };
++
++    const f = hasBox ? ($("fFile").files || [])[0] : null;
++    if(f){
++      try{
++        const rec = {
++          id: FileBox.newId(), name: f.name,
++          mime: f.type || "application/octet-stream",
++          bytes: f.size, blob: f, addedAt: new Date().toISOString(),
++        };
++        await FileBox.save(rec);
++        data.fileId = rec.id; data.fileName = rec.name;
++        data.mime = rec.mime; data.bytes = rec.bytes;
++      }catch(e){
++        toast(String(e && e.name) === "QuotaExceededError"
++          ? "この端末に置ける容量を超えました"
++          : "ファイルを納められませんでした");
++        return;
++      }
++    }
++
++    const ok = await addBook(data);
+     if(ok){ $("addOverlay").classList.remove("open"); toast("棚に並べました"); }
++    else if(data.fileId){ FileBox.remove(data.fileId).catch(()=>{}); }   // 置けなかった中身は残さない
+   });
+ 
+   // 本棚の名前(変更・追加)
+@@ -687,11 +763,22 @@
+ 
+   $("dClose").addEventListener("click", ()=>$("detailOverlay").classList.remove("open"));
+   $("dOpen").addEventListener("click", ()=>{
++    if(detailTarget?.fileId){
++      if(!detailFile){ toast("中身をさがしています。もう一度どうぞ"); return; }
++      if(!FileBox.openFile(detailFile)) FileBox.downloadFile(detailFile);
++      return;
++    }
+     if(!detailTarget?.url) return;
+     if(desktop){ window.pywebview.api.open_url(detailTarget.url); }
+     else { window.open(detailTarget.url, "_blank"); }
+   });
++  $("dShare").addEventListener("click", async ()=>{
++    if(!detailFile){ toast("中身をさがしています。もう一度どうぞ"); return; }
++    const r = await FileBox.shareFile(detailFile);
++    if(r === "downloaded") toast("端末に書き出しました");
++  });
+   $("dDelete").addEventListener("click", async ()=>{
++    if(detailTarget?.fileId && hasBox) FileBox.remove(detailTarget.fileId).catch(()=>{});
+     books = books.filter(b=>b!==detailTarget);
+     await save();
+     $("detailOverlay").classList.remove("open");
+diff --git a/pause/README.txt b/pause/README.txt
+index bb26774..389d223 100644
+--- a/pause/README.txt
++++ b/pause/README.txt
+@@ -6,13 +6,25 @@
+ そのまま本棚の本にできます。
+ 
+ ■ できること
+-  1. 共有メニューから送られてきたページを「預かりもの」として受け取る
+-  2. 六十秒の待合(呼吸の輪 + 一分でできる代わりの行動カード)
+-  3. 待ったあとに三つから選ぶ
++  1. 共有メニューから送られてきたページやファイルを「預かりもの」として受け取る
++     (PDF・画像・音声・動画・テキスト・EPUB・Officeの書類など)
++  2. 「手元のファイルを預ける」から、その場でえらぶこともできる
++  3. 六十秒の待合(呼吸の輪 + 一分でできる代わりの行動カード)
++  4. 待ったあとに三つから選ぶ
+        ・本棚にしまう   → 蔵書館の「あとで読む」の壁に本として並ぶ
+        ・いま見る       → そのまま開く(記録には正直に残る)
+-       ・捨てる         → 何も残さない
+-  4. 連続日数・きょうの一息・通算で待てた分数を記録する
++       ・捨てる         → 何も残さない(ファイルの中身も消えます)
++  5. 連続日数・きょうの一息・通算で待てた分数を記録する
++
++■ ファイルの置き場所
++  ファイルの実体は、この端末のブラウザの中(IndexedDB「library-files-v1」)に
++  入ります。出し入れの世話をするのが、蔵書館と共有している filebox.js です。
++
++      /filebox.js  … 蔵書館・待合室・待合室のサービスワーカーが共通で使う
++
++  蔵書館に並んだ本には fileId だけが記録され、開くときに倉庫から取り出します。
++  本を処分すると、中身も一緒に消えます。
++  置ける量は端末しだいです(待合室の入口に残量の目安が出ます)。
+ 
+ ■ 置きかた
+   蔵書館と同じ場所の「pause」フォルダに置いてください。
+@@ -26,8 +38,17 @@
+ ■ 共有メニューに出すには
+   Android の Chrome で /pause/ を開き、「アプリをインストール」or「ホーム画面に追加」。
+   インストールすると、他のアプリの共有先に「待合室」が出てきます(Web Share Target)。
++  リンクもファイルも、同じ共有先で受け取れます。
++  ※ 受け取りはサービスワーカーが POST を横取りして行うので、https で置いてください
++     (GitHub Pages なら最初から https です)。
+   ※ iOS は Web Share Target に未対応です。ホーム画面に追加してアプリとして使い、
+-     リンクは手で開くか、ショートカットアプリから ?url= を付けて呼び出してください。
++     ファイルは「手元のファイルを預ける」から、リンクは ?url= を付けた呼び出しか
++     ショートカットアプリからどうぞ。
++
++■ 蔵書館から直接ファイルを入れる
++  「+ 本を増やす」に「中身のファイル」の欄があります。えらぶと題名・種類・厚みが
++  そのファイルに合わせて入ります。詳細画面の「開く」で中身を開き、
++  「ほかのアプリへ」で他のアプリへ渡せます(渡せない端末では書き出しになります)。
+ 
+ ■ スクロール制限アプリとのつなぎかた
+   制限が発動したときに、次の住所を開くだけで待合室に入れます。
+@@ -44,7 +65,8 @@
+         streak:  { count: 5, lastDate: "2026-07-31" },
+         today:   { date: "2026-07-31", count: 3 },
+         stats:   { paused, stashed, opened, discarded },
+-        queue:   [ { id, title, url, addedAt } ],   // まだ決めていない預かりもの
++        queue:   [ { id, title, url, addedAt,       // まだ決めていない預かりもの
++                     fileId, name, mime, bytes } ], //   ファイルのときだけ付く
+         log:     [ { at, action } ]                 // 直近50件
+       }
+ 
+@@ -59,8 +81,10 @@
+   蔵書館を開いたまま待合室で本をしまうと、その場で棚に増えます。
+ 
+ ■ 注意
+-  ・蔵書データはこの端末のブラウザの中だけに保存されます。
++  ・蔵書データもファイルの中身も、この端末のブラウザの中だけに保存されます。
+     プライベートモードや履歴を残さない設定では記録が消えます。
++  ・PDFや画像を「開く」と新しいタブに渡します。そこから先の見せかたは
++    端末のブラウザまかせです(PDFを表示できない環境では保存になります)。
+   ・待合の途中で画面を離れると、六十秒は数え直しになります。
+   ・蔵書館のデスクトップ版(app.py)は保存先がファイルなので、待合室とは
+     データを共有しません。待合室はスマホ・ブラウザ版むけです。
+diff --git a/pause/index.html b/pause/index.html
+index e5d2131..ed08a80 100644
+--- a/pause/index.html
++++ b/pause/index.html
+@@ -58,7 +58,7 @@
+     border:1px solid var(--brass);
+     background:linear-gradient(#3a2c14,#241a0a);
+     color:var(--paper);
+-    width:100%;
++    width:100%;display:block;text-align:center;
+   }
+   .btn:active{transform:translateY(1px)}
+   .btn.quiet{
+@@ -212,6 +212,10 @@
+       <div><b id="recSaved">0</b><span>つうさん分</span></div>
+     </div>
+ 
++    <label class="btn quiet" for="filePick" id="filePickLabel">手元のファイルを預ける</label>
++    <input id="filePick" type="file" multiple hidden>
++    <p class="note" id="storageNote" style="margin:8px 0 18px"></p>
++
+     <div class="section-title">預かりもの</div>
+     <ul class="queue" id="queueList"></ul>
+     <p class="empty" id="queueEmpty">いまは何も預かっていません。<br>共有メニューから送ると、ここで待たせておけます。</p>
+@@ -254,6 +258,7 @@
+ <footer><a href="../index.html">わたしの蔵書館へ</a></footer>
+ <div id="toast"></div>
+ 
++<script src="../filebox.js"></script>
+ <script>
+ (function(){
+   "use strict";
+@@ -360,6 +365,43 @@
+     return t.length > 40 ? t.slice(0,39) + "…" : t;
+   }
+ 
++  const hasBox = !!window.FileBox;   // 地下の倉庫(filebox.js)が使えるか
++
++  // ====== 手元のファイルを預かる ======
++  async function storeFile(file){
++    if(!hasBox) return null;
++    const rec = {
++      id: FileBox.newId(),
++      name: file.name,
++      mime: file.type || "application/octet-stream",
++      bytes: file.size,
++      blob: file,
++      addedAt: new Date().toISOString(),
++    };
++    try{
++      await FileBox.save(rec);
++      return rec;
++    }catch(e){
++      toast(String(e && e.name) === "QuotaExceededError"
++        ? "この端末に置ける容量を超えました"
++        : "ファイルを預かれませんでした");
++      return null;
++    }
++  }
++
++  function itemToQueue(rec){
++    return {
++      id: FileBox.newId(),
++      title: FileBox.titleFromName(rec.name),
++      url: "",
++      fileId: rec.id,
++      name: rec.name,
++      mime: rec.mime,
++      bytes: rec.bytes,
++      addedAt: rec.addedAt,
++    };
++  }
++
+   // ====== 蔵書館へ本をしまう ======
+   function addToShelf(item){
+     let data = null;
+@@ -375,12 +417,13 @@
+     let wall = walls.findIndex(w => w && w.name === LATER_WALL);
+     if(wall < 0){ walls.push({ name: LATER_WALL }); wall = walls.length - 1; }
+ 
+-    const type = guessType(item.url);
+-    const size = TYPE_SIZE[type] || 1;
++    const isFile = !!item.fileId;
++    const type = isFile ? FileBox.shelfType(item.mime, item.name) : guessType(item.url);
++    const size = isFile ? FileBox.thickness(item.bytes) : (TYPE_SIZE[type] || 1);
+     const used = books.reduce((s,b)=> s + (b.size || 0), 0);
+     if(used + size > TOTAL_GB) return { ok:false, reason:"full" };
+ 
+-    books.push({
++    const book = {
+       id: Date.now() + "" + Math.floor(Math.random()*999),
+       title: item.title,
+       type, url: item.url || "",
+@@ -388,7 +431,14 @@
+       color: TYPE_COLOR[type],
+       deco: "label",
+       lean: Math.random() < 0.12,
+-    });
++    };
++    if(isFile){                                   // 本の中身は地下の倉庫に置いてある
++      book.fileId  = item.fileId;
++      book.fileName = item.name;
++      book.mime    = item.mime;
++      book.bytes   = item.bytes;
++    }
++    books.push(book);
+ 
+     try{
+       localStorage.setItem(SHELF_KEY, JSON.stringify({ walls, books }));
+@@ -398,6 +448,18 @@
+     return { ok:true, wall: LATER_WALL };
+   }
+ 
++  // 預かりものの見た目(ファイルかリンクか)
++  function kindOf(item){
++    if(item.fileId && hasBox) return FileBox.shelfType(item.mime, item.name);
++    return guessType(item.url);
++  }
++  function describe(item){
++    if(item.fileId && hasBox){
++      return FileBox.kindName(item.mime, item.name) + " ・ " + FileBox.humanSize(item.bytes);
++    }
++    return item.url || "(URLなし)";
++  }
++
+   // ====== 入口の描画 ======
+   function renderHome(){
+     if(bridge.today.date !== today()) bridge.today = { date: today(), count: 0 };
+@@ -409,13 +471,13 @@
+     list.innerHTML = "";
+     bridge.queue.forEach(item=>{
+       const li = document.createElement("li");
+-      li.style.borderLeftColor = TYPE_COLOR[guessType(item.url)];
++      li.style.borderLeftColor = TYPE_COLOR[kindOf(item)];
+ 
+       const t = document.createElement("div");
+       t.className = "t";
+       t.textContent = item.title;
+       const s = document.createElement("small");
+-      s.textContent = item.url || "(URLなし)";
++      s.textContent = describe(item);
+       t.appendChild(s);
+ 
+       const b = document.createElement("button");
+@@ -429,15 +491,30 @@
+     $("homeLead").textContent = memoryOnly
+       ? "この端末では記録を保存できません(履歴を残さない設定かもしれません)"
+       : "見たくなったものは、ここで一分だけ預かります";
++
++    $("filePickLabel").hidden = !hasBox;
++    if(hasBox){
++      FileBox.usage().then(u=>{
++        if(!u || !u.quota) return;
++        $("storageNote").textContent =
++          "この端末の書庫:" + FileBox.humanSize(u.usage || 0) + " / 約 " + FileBox.humanSize(u.quota) + " まで";
++      });
++    }
+   }
+ 
+   // ====== 待合 ======
+   let current = null;     // いま預かっているもの(なければ null)
++  let currentRec = null;  // その中身(ファイルのとき)
+   let timer = null;
+   let left = WAIT_SEC;
+ 
+   function startWait(item){
+     current = item || null;
++    currentRec = null;
++    // 「いま見る」を押した瞬間に開けるよう、中身は先に出しておく
++    if(current && current.fileId && hasBox){
++      FileBox.load(current.fileId).then(r=>{ currentRec = r || null; }).catch(()=>{});
++    }
+     left = WAIT_SEC;
+     $("countNum").textContent = left;
+     $("cardBody").textContent = CARDS[Math.floor(Math.random()*CARDS.length)];
+@@ -447,7 +524,7 @@
+     if(current){
+       keep.hidden = false;
+       $("keepTitle").textContent = current.title;
+-      $("keepUrl").textContent = current.url || "(URLなし)";
++      $("keepUrl").textContent = describe(current);
+     }else{
+       keep.hidden = true;
+     }
+@@ -524,6 +601,26 @@
+   $("btnStart").addEventListener("click", ()=> startWait(null));
+   $("btnSkip").addEventListener("click", ()=> finishWait(false));
+ 
++  // 手元のファイル(PDF・画像・音声…)を預ける
++  $("filePick").addEventListener("change", async e=>{
++    const files = Array.from(e.target.files || []);
++    e.target.value = "";
++    if(!files.length || !hasBox) return;
++    let newest = null;
++    for(const f of files){
++      const rec = await storeFile(f);
++      if(!rec) break;                       // 容量が足りないときはそこで止める
++      const item = itemToQueue(rec);
++      queueItem(item);
++      newest = item;
++    }
++    if(!newest) return;
++    logAction("queued");
++    saveBridge();
++    renderHome();
++    startWait(newest);
++  });
++
+   $("btnShelf").addEventListener("click", ()=>{
+     if(!current) return;
+     const r = addToShelf(current);
+@@ -545,23 +642,30 @@
+   $("btnOpen").addEventListener("click", ()=>{
+     if(!current) return;
+     const url = current.url;
++    const rec = currentRec;
+     bridge.stats.opened++;
+     dropFromQueue(current.id);
+     logAction("opened");
+     saveBridge();
+-    current = null;
++    current = null; currentRec = null;
+     renderHome(); show("Home");
+-    if(url) window.open(url, "_blank", "noopener");
+-    else toast("URLがありません");
++    if(rec){
++      if(!FileBox.openFile(rec)) FileBox.downloadFile(rec);   // 新しい窓が開けない端末むけ
++    }else if(url){
++      window.open(url, "_blank", "noopener");
++    }else{
++      toast("開けるものがありません");
++    }
+   });
+ 
+   $("btnDrop").addEventListener("click", ()=>{
+     if(!current) return;
++    if(current.fileId && hasBox) FileBox.remove(current.fileId).catch(()=>{});
+     bridge.stats.discarded++;
+     dropFromQueue(current.id);
+     logAction("discarded");
+     saveBridge();
+-    current = null;
++    current = null; currentRec = null;
+     renderHome(); show("Home");
+     toast("預かりものを捨てました");
+   });
+@@ -595,36 +699,55 @@
+   }catch(e){}
+ 
+   // ====== 受け取り(共有メニュー・スクロール制限アプリからの呼び出し) ======
+-  function intake(){
++  function queueItem(item){
++    bridge.queue.unshift(item);
++    bridge.queue = bridge.queue.slice(0, 50);
++  }
++
++  async function intake(){
+     const p = new URLSearchParams(location.search);
+     const url = p.get("url") || firstUrl(p.get("text")) || "";
+     const raw = p.get("title") || (url ? "" : (p.get("text") || ""));
+     const from = p.get("from") || "";
++    const shared = p.get("shared") || "";
+ 
+     // 見た目を汚さないよう、受け取ったら住所から消しておく
+     if(location.search) history.replaceState(null, "", location.pathname);
+ 
++    let newest = null;
++
++    // 共有メニューからのものは、サービスワーカーが地下の倉庫に置いてくれている
++    if(hasBox){
++      const dropped = await FileBox.inboxDrain();
++      dropped
++        .sort((a,b)=> String(a.addedAt || "").localeCompare(String(b.addedAt || "")))
++        .forEach(it=>{ queueItem(it); newest = it; });
++      if(dropped.length) logAction("queued");
++    }
++
++    // 住所に直接ついてきたリンク(GETでの共有・iOSのショートカットなど)
+     if(url || raw){
+-      const item = {
++      newest = {
+         id: Date.now() + "" + Math.floor(Math.random()*999),
+         title: titleFor(raw, url),
+         url,
+         addedAt: new Date().toISOString(),
+       };
+-      bridge.queue.unshift(item);
+-      bridge.queue = bridge.queue.slice(0, 50);
++      queueItem(newest);
+       logAction("queued");
+-      saveBridge();
+-      renderHome();
+-      startWait(item);
+-      return;
+     }
++
++    if(newest) saveBridge();
+     renderHome();
++
++    if(newest){ startWait(newest); return; }
++    if(shared === "error") toast("うまく受け取れませんでした");
+     // スクロール制限アプリから飛んできたときは、そのまま一分に入る
+     if(from) startWait(null);
+   }
+ 
+   loadBridge();
++  if(hasBox) FileBox.askPersist();
+   intake();
+ 
+   // ====== オフライン対応(PWA) ======
+diff --git a/pause/manifest.json b/pause/manifest.json
+index 1f0c879..06de27c 100644
+--- a/pause/manifest.json
++++ b/pause/manifest.json
+@@ -13,13 +13,32 @@
+     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+   ],
+   "share_target": {
+-    "action": "./index.html",
+-    "method": "GET",
+-    "enctype": "application/x-www-form-urlencoded",
++    "action": "./share-file",
++    "method": "POST",
++    "enctype": "multipart/form-data",
+     "params": {
+       "title": "title",
+       "text": "text",
+-      "url": "url"
++      "url": "url",
++      "files": [
++        {
++          "name": "files",
++          "accept": [
++            "application/pdf",
++            "application/epub+zip",
++            "application/zip",
++            "application/json",
++            "application/msword",
++            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
++            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
++            "image/*",
++            "audio/*",
++            "video/*",
++            "text/*"
++          ]
++        }
++      ]
+     }
+   }
+ }
+diff --git a/pause/sw.js b/pause/sw.js
+index 3ecdd3c..5d4bfeb 100644
+--- a/pause/sw.js
++++ b/pause/sw.js
+@@ -1,6 +1,8 @@
+-// ひと息の待合室 — オフライン対応
+-const CACHE = "waiting-room-v1";
+-const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
++// ひと息の待合室 — オフライン対応と、共有メニューからの受け取り
++importScripts("../filebox.js");
++
++const CACHE = "waiting-room-v2";
++const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "../filebox.js"];
+ 
+ self.addEventListener("install", (e) => {
+   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+@@ -16,21 +18,81 @@ self.addEventListener("activate", (e) => {
+   self.clients.claim();
+ });
+ 
+-// キャッシュ優先・なければネットワーク(更新時は新しいファイルを取得して差し替え)
++// 共有メニュー(POST)から届いたものを、地下の倉庫にいったん置く
++async function receiveShare(request) {
++  const home = new URL("./index.html", self.location);
++  let count = 0;
++  try {
++    const fd = await request.formData();
++    const title = (fd.get("title") || "").toString().trim();
++    const text = (fd.get("text") || "").toString().trim();
++    const link = (fd.get("url") || "").toString().trim();
++    const files = fd.getAll("files").filter((f) => f && typeof f.name === "string" && f.size >= 0);
++    const now = new Date().toISOString();
++
++    for (const f of files) {
++      const fileId = FileBox.newId();
++      await FileBox.save({
++        id: fileId,
++        name: f.name,
++        mime: f.type || "application/octet-stream",
++        bytes: f.size,
++        blob: f,
++        addedAt: now,
++      });
++      await FileBox.inboxAdd({
++        id: FileBox.newId(),
++        title: FileBox.titleFromName(f.name),
++        url: "",
++        fileId,
++        name: f.name,
++        mime: f.type || "application/octet-stream",
++        bytes: f.size,
++        addedAt: now,
++      });
++      count++;
++    }
++
++    if (!files.length && (link || text || title)) {
++      const found = (link || text).match(/https?:\/\/[^\s"'<>]+/);
++      await FileBox.inboxAdd({
++        id: FileBox.newId(),
++        title: (title || (found ? "" : text)).slice(0, 40),
++        url: found ? found[0] : "",
++        addedAt: now,
++      });
++      count++;
++    }
++  } catch (err) {
++    return Response.redirect(home.href + "?shared=error", 303);
++  }
++  home.search = "?shared=" + count;
++  return Response.redirect(home.href, 303);
++}
++
+ self.addEventListener("fetch", (e) => {
+   const url = new URL(e.request.url);
+-  // 共有メニューからの受け取り(?url=...)は毎回 index.html を返す
++
++  if (e.request.method === "POST" && url.pathname.endsWith("/share-file")) {
++    e.respondWith(receiveShare(e.request));
++    return;
++  }
++  if (e.request.method !== "GET") return;
++
++  // 画面の移動は、いつでも待合室の入口を返す
+   if (e.request.mode === "navigate" && url.origin === location.origin) {
+     e.respondWith(
+       caches.match("./index.html").then((cached) => cached || fetch(e.request))
+     );
+     return;
+   }
++
++  // キャッシュ優先・なければネットワーク(更新時は新しいファイルを取得して差し替え)
+   e.respondWith(
+     caches.match(e.request).then((cached) => {
+       const fresh = fetch(e.request)
+         .then((res) => {
+-          if (res.ok && e.request.method === "GET" && url.origin === location.origin) {
++          if (res.ok && url.origin === location.origin) {
+             const copy = res.clone();
+             caches.open(CACHE).then((c) => c.put(e.request, copy));
+           }
+diff --git a/sw.js b/sw.js
+index 78dd75d..3a95149 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ // わたしの蔵書館 — オフライン対応
+-const CACHE = "library-v2";
+-const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
++const CACHE = "library-v3";
++const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./filebox.js"];
+ 
+ self.addEventListener("install", (e) => {
+   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+-- 
+2.43.0
+

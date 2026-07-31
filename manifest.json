@@ -1,0 +1,44 @@
+{
+  "name": "ひと息の待合室",
+  "short_name": "待合室",
+  "description": "見たくなったものを一分だけ預かって、その先を落ち着いて選ぶための小さな待合室",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#27311f",
+  "theme_color": "#27311f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "share_target": {
+    "action": "./share-file",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/pdf",
+            "application/epub+zip",
+            "application/zip",
+            "application/json",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "text/*"
+          ]
+        }
+      ]
+    }
+  }
+}

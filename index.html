@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ひと息の待合室 — Waiting Room</title>
+<meta name="theme-color" content="#27311f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="待合室">
+<style>
+  :root{
+    --wall:#33402f;
+    --wall-dark:#27311f;
+    --wood:#7a5230;
+    --wood-dark:#5b3c20;
+    --wood-light:#9a6b3f;
+    --brass:#c9a227;
+    --paper:#f3e9d2;
+    --ink:#1c1714;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(255,220,150,.18), transparent 60%),
+      linear-gradient(var(--wall), var(--wall-dark));
+    background-attachment:fixed;
+    color:var(--paper);
+    display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header{
+    text-align:center;padding:18px 16px 8px;
+  }
+  h1{
+    margin:0;font-size:1.05rem;font-weight:normal;
+    letter-spacing:.34em;text-indent:.34em;
+    color:var(--paper);
+  }
+  h1 .sub{
+    display:block;margin-top:6px;
+    font-size:.62rem;letter-spacing:.24em;text-indent:.24em;
+    color:rgba(243,233,210,.5);
+  }
+  main{flex:1;display:flex;flex-direction:column;padding:0 18px 24px;max-width:520px;width:100%;margin:0 auto}
+  .view{display:none;flex:1;flex-direction:column}
+  .view.on{display:flex}
+
+  /* ---------- 共通の部品 ---------- */
+  .btn{
+    font-family:inherit;font-size:.9rem;letter-spacing:.12em;
+    padding:14px 18px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--brass);
+    background:linear-gradient(#3a2c14,#241a0a);
+    color:var(--paper);
+    width:100%;display:block;text-align:center;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.quiet{
+    border-color:rgba(243,233,210,.22);
+    background:rgba(255,255,255,.04);
+    color:rgba(243,233,210,.82);
+  }
+  .btn.plain{
+    border:none;background:none;color:rgba(243,233,210,.5);
+    font-size:.76rem;letter-spacing:.1em;padding:10px;
+  }
+  .note{
+    font-size:.72rem;line-height:1.9;letter-spacing:.06em;
+    color:rgba(243,233,210,.45);text-align:center;
+  }
+
+  /* ---------- 入口 ---------- */
+  .breathe-btn{
+    margin:26px auto 8px;
+    width:190px;height:190px;border-radius:50%;
+    border:1px solid var(--brass);
+    background:radial-gradient(circle at 50% 38%, rgba(243,233,210,.14), rgba(0,0,0,.28));
+    color:var(--paper);font-family:inherit;
+    font-size:.98rem;letter-spacing:.22em;text-indent:.22em;
+    cursor:pointer;
+    box-shadow:0 0 44px rgba(201,162,39,.14) inset;
+  }
+  .breathe-btn:active{transform:scale(.98)}
+
+  .record{
+    margin:12px auto 22px;display:flex;gap:0;
+    border-top:1px solid rgba(201,162,39,.28);
+    border-bottom:1px solid rgba(201,162,39,.28);
+    width:100%;
+  }
+  .record div{flex:1;text-align:center;padding:12px 4px}
+  .record div + div{border-left:1px solid rgba(243,233,210,.12)}
+  .record b{display:block;font-size:1.32rem;font-weight:normal;color:var(--brass);letter-spacing:.04em}
+  .record span{font-size:.62rem;letter-spacing:.14em;color:rgba(243,233,210,.5)}
+
+  .section-title{
+    font-size:.72rem;letter-spacing:.2em;color:rgba(243,233,210,.55);
+    margin:6px 0 10px;display:flex;align-items:center;gap:10px;
+  }
+  .section-title::after{content:"";flex:1;height:1px;background:rgba(243,233,210,.14)}
+
+  .queue{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:8px}
+  .queue li{
+    background:linear-gradient(180deg, rgba(243,233,210,.94), rgba(226,214,186,.94));
+    color:var(--ink);border-radius:5px;
+    padding:11px 12px;display:flex;align-items:center;gap:10px;
+    box-shadow:0 2px 8px rgba(0,0,0,.28);
+    border-left:6px solid var(--wood);
+  }
+  .queue .t{flex:1;min-width:0;font-size:.82rem;line-height:1.5}
+  .queue .t small{display:block;font-size:.62rem;color:rgba(28,23,20,.5);margin-top:3px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .queue button{
+    font-family:inherit;font-size:.7rem;letter-spacing:.1em;
+    border:1px solid rgba(28,23,20,.3);background:rgba(255,255,255,.4);
+    color:var(--ink);border-radius:6px;padding:8px 10px;cursor:pointer;flex:none;
+  }
+  .empty{
+    color:rgba(243,233,210,.38);font-size:.74rem;line-height:2;
+    text-align:center;padding:14px 0 20px;
+  }
+
+  /* ---------- 待合 ---------- */
+  .wait-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px}
+  .ring{
+    width:200px;height:200px;border-radius:50%;
+    border:1px solid rgba(201,162,39,.55);
+    display:flex;align-items:center;justify-content:center;
+    position:relative;margin-bottom:6px;
+  }
+  .ring .fill{
+    position:absolute;inset:0;border-radius:50%;
+    background:radial-gradient(circle, rgba(243,233,210,.18), rgba(243,233,210,.03) 70%);
+    animation:breathe 10s ease-in-out infinite;
+  }
+  @keyframes breathe{
+    0%   {transform:scale(.55)}
+    40%  {transform:scale(1)}
+    100% {transform:scale(.55)}
+  }
+  .ring .count{position:relative;font-size:2.1rem;letter-spacing:.06em;color:var(--paper)}
+  .ring .count small{display:block;text-align:center;font-size:.6rem;letter-spacing:.2em;color:rgba(243,233,210,.5);margin-top:4px}
+  .breath-word{font-size:.78rem;letter-spacing:.34em;text-indent:.34em;color:rgba(243,233,210,.62);height:1.4em}
+
+  .card{
+    margin:22px 0 6px;width:100%;
+    background:linear-gradient(180deg, rgba(243,233,210,.95), rgba(228,216,188,.95));
+    color:var(--ink);border-radius:6px;padding:20px 18px;
+    box-shadow:0 6px 20px rgba(0,0,0,.3);
+    border-top:3px solid var(--brass);
+    text-align:center;
+  }
+  .card .label{font-size:.6rem;letter-spacing:.24em;color:rgba(28,23,20,.45);display:block;margin-bottom:10px}
+  .card .body{font-size:1rem;line-height:1.9;letter-spacing:.04em}
+
+  .keeping{
+    width:100%;margin-top:14px;padding:11px 12px;border-radius:5px;
+    background:rgba(0,0,0,.22);border:1px dashed rgba(243,233,210,.22);
+    font-size:.72rem;line-height:1.7;color:rgba(243,233,210,.62);
+  }
+  .keeping b{display:block;font-weight:normal;color:rgba(243,233,210,.9);font-size:.78rem;margin-bottom:3px}
+  .keeping span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.62rem;color:rgba(243,233,210,.4)}
+
+  /* ---------- 選ぶ ---------- */
+  .choose-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .choose-lead{text-align:center;font-size:.9rem;line-height:2;letter-spacing:.08em;margin-bottom:6px}
+  .choose-lead small{display:block;font-size:.68rem;color:rgba(243,233,210,.45);letter-spacing:.14em;margin-top:8px}
+
+  /* ---------- 知らせ ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);
+    background:rgba(20,26,18,.95);border:1px solid var(--brass);
+    color:var(--paper);font-size:.76rem;letter-spacing:.08em;
+    padding:11px 18px;border-radius:8px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:88vw;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  footer{
+    text-align:center;padding:4px 16px 18px;
+  }
+  footer a{
+    color:rgba(243,233,210,.5);font-size:.72rem;letter-spacing:.14em;text-decoration:none;
+    border-bottom:1px solid rgba(201,162,39,.35);padding-bottom:2px;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .ring .fill{animation:none;transform:scale(.8)}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ひと息の待合室<span class="sub">WAITING ROOM</span></h1>
+</header>
+
+<main>
+  <!-- ========== 入口 ========== -->
+  <section id="viewHome" class="view on">
+    <button class="breathe-btn" id="btnStart">ひと息つく</button>
+    <p class="note" id="homeLead">見たくなったものは、ここで一分だけ預かります</p>
+
+    <div class="record">
+      <div><b id="recStreak">0</b><span>れんぞく日数</span></div>
+      <div><b id="recToday">0</b><span>きょうの一息</span></div>
+      <div><b id="recSaved">0</b><span>つうさん分</span></div>
+    </div>
+
+    <label class="btn quiet" for="filePick" id="filePickLabel">手元のファイルを預ける</label>
+    <input id="filePick" type="file" multiple hidden>
+    <p class="note" id="storageNote" style="margin:8px 0 18px"></p>
+
+    <div class="section-title">預かりもの</div>
+    <ul class="queue" id="queueList"></ul>
+    <p class="empty" id="queueEmpty">いまは何も預かっていません。<br>共有メニューから送ると、ここで待たせておけます。</p>
+  </section>
+
+  <!-- ========== 待合 ========== -->
+  <section id="viewWait" class="view">
+    <div class="wait-wrap">
+      <div class="ring">
+        <div class="fill"></div>
+        <div class="count"><span id="countNum">60</span><small>SECONDS</small></div>
+      </div>
+      <div class="breath-word" id="breathWord">吸う</div>
+
+      <div class="card">
+        <span class="label">いま、かわりにできること</span>
+        <div class="body" id="cardBody"></div>
+      </div>
+
+      <div class="keeping" id="keeping" hidden>
+        <b id="keepTitle"></b>
+        <span id="keepUrl"></span>
+      </div>
+    </div>
+    <button class="btn plain" id="btnSkip" hidden>待たずに決める</button>
+  </section>
+
+  <!-- ========== 選ぶ ========== -->
+  <section id="viewChoose" class="view">
+    <div class="choose-wrap">
+      <p class="choose-lead" id="chooseLead"></p>
+      <button class="btn" id="btnShelf">本棚にしまう</button>
+      <button class="btn quiet" id="btnOpen">やっぱり、いま見る</button>
+      <button class="btn quiet" id="btnDrop">もういい、捨てる</button>
+      <button class="btn plain" id="btnHome">入口にもどる</button>
+    </div>
+  </section>
+</main>
+
+<footer><a href="../index.html">わたしの蔵書館へ</a></footer>
+<div id="toast"></div>
+
+<script src="../filebox.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ====== 蔵書館とやりとりするための約束ごと ======
+  const BRIDGE_KEY = "scroll-bridge-v1";   // スクロール制限アプリ・待合室・蔵書館で共有する
+  const SHELF_KEY  = "library-data-v2";    // 蔵書館の蔵書データ(同じオリジンなので直接読み書きできる)
+  const CHANNEL    = "scroll-bridge";      // 開いている他の画面へ知らせるための通り道
+  const LATER_WALL = "あとで読む";          // 待合室から届いた本を並べる壁
+  const TOTAL_GB   = 512;                  // 蔵書館(ブラウザ版)の書庫の広さ
+  const WAIT_SEC   = 60;
+
+  const DEFAULT_WALLS = ["北の壁","東の壁","南の壁","西の壁"];
+  const TYPE_COLOR = { site:"#2f4a6b", video:"#7a2e2a", file:"#3c5a3a", memo:"#a8842c" };
+  const TYPE_SIZE  = { site:2, video:3, file:2, memo:1 };
+  const VIDEO_HOSTS = ["youtube.com","youtu.be","nicovideo.jp","vimeo.com","tiktok.com","twitch.tv","bilibili.com"];
+
+  // ====== 一分のあいだにできること ======
+  const CARDS = [
+    "水をコップに一杯、ゆっくり飲む",
+    "窓の外の、いちばん遠いものを見る",
+    "肩をぐっと上げて、すとんと落とす。三回",
+    "机の上のものを、三つだけ元の場所へ",
+    "目を閉じて、聞こえる音を三つ数える",
+    "立ち上がって、部屋をひとまわり",
+    "手を洗う。水の温度に気づいてみる",
+    "背筋を伸ばして、天井を見上げる",
+    "窓かカーテンを開けて、空気を入れかえる",
+    "今日よかったことを、ひとつ思い出す",
+    "足の裏が床に触れている感じに集中する",
+    "明日の自分に、一行だけメモを残す",
+    "遠くを見て、目のちからを抜く",
+    "深く吸って、長く吐く。それだけでいい",
+  ];
+
+  // ====== 記録の読み書き ======
+  const blank = () => ({
+    version: 1,
+    savedMinutes: 0,
+    streak: { count: 0, lastDate: "" },
+    today: { date: "", count: 0 },
+    stats: { paused: 0, stashed: 0, opened: 0, discarded: 0 },
+    queue: [],
+    log: [],
+  });
+  let bridge = blank();
+  let memoryOnly = false;
+
+  function loadBridge(){
+    try{
+      const v = localStorage.getItem(BRIDGE_KEY);
+      if(v) bridge = Object.assign(blank(), JSON.parse(v));
+      if(!Array.isArray(bridge.queue)) bridge.queue = [];
+      if(!bridge.streak) bridge.streak = { count:0, lastDate:"" };
+      if(!bridge.today)  bridge.today  = { date:"", count:0 };
+      if(!bridge.stats)  bridge.stats  = { paused:0, stashed:0, opened:0, discarded:0 };
+    }catch(e){ memoryOnly = true; }
+  }
+  function saveBridge(){
+    if(memoryOnly) return;
+    try{
+      localStorage.setItem(BRIDGE_KEY, JSON.stringify(bridge));
+      notify({ type:"bridge-updated" });
+    }catch(e){ memoryOnly = true; }
+  }
+  function notify(msg){
+    try{
+      const ch = new BroadcastChannel(CHANNEL);
+      ch.postMessage(msg);
+      ch.close();
+    }catch(e){ /* 対応していない環境では何もしない */ }
+  }
+
+  // ====== 小道具 ======
+  const $ = id => document.getElementById(id);
+  const today = () => new Date().toISOString().slice(0,10);
+  function toast(msg){
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast._tm);
+    toast._tm = setTimeout(()=>t.classList.remove("show"), 2400);
+  }
+  function show(name){
+    ["Home","Wait","Choose"].forEach(v=>{
+      $("view"+v).classList.toggle("on", v === name);
+    });
+    window.scrollTo(0,0);
+  }
+  function firstUrl(text){
+    if(!text) return "";
+    const m = String(text).match(/https?:\/\/[^\s"'<>]+/);
+    return m ? m[0] : "";
+  }
+  function hostOf(url){
+    try{ return new URL(url).hostname.replace(/^www\./, ""); }catch(e){ return ""; }
+  }
+  function guessType(url){
+    if(!url) return "memo";
+    const h = hostOf(url);
+    return VIDEO_HOSTS.some(v => h === v || h.endsWith("." + v)) ? "video" : "site";
+  }
+  function titleFor(raw, url){
+    let t = (raw || "").trim();
+    if(!t) t = hostOf(url) || "名もなき預かりもの";
+    return t.length > 40 ? t.slice(0,39) + "…" : t;
+  }
+
+  const hasBox = !!window.FileBox;   // 地下の倉庫(filebox.js)が使えるか
+
+  // ====== 手元のファイルを預かる ======
+  async function storeFile(file){
+    if(!hasBox) return null;
+    const rec = {
+      id: FileBox.newId(),
+      name: file.name,
+      mime: file.type || "application/octet-stream",
+      bytes: file.size,
+      blob: file,
+      addedAt: new Date().toISOString(),
+    };
+    try{
+      await FileBox.save(rec);
+      return rec;
+    }catch(e){
+      toast(String(e && e.name) === "QuotaExceededError"
+        ? "この端末に置ける容量を超えました"
+        : "ファイルを預かれませんでした");
+      return null;
+    }
+  }
+
+  function itemToQueue(rec){
+    return {
+      id: FileBox.newId(),
+      title: FileBox.titleFromName(rec.name),
+      url: "",
+      fileId: rec.id,
+      name: rec.name,
+      mime: rec.mime,
+      bytes: rec.bytes,
+      addedAt: rec.addedAt,
+    };
+  }
+
+  // ====== 蔵書館へ本をしまう ======
+  function addToShelf(item){
+    let data = null;
+    try{
+      const raw = localStorage.getItem(SHELF_KEY);
+      if(raw) data = JSON.parse(raw);
+    }catch(e){ return { ok:false, reason:"broken" }; }
+
+    const walls = (data && Array.isArray(data.walls) && data.walls.length)
+      ? data.walls : DEFAULT_WALLS.map(n => ({ name:n }));
+    const books = (data && Array.isArray(data.books)) ? data.books : [];
+
+    let wall = walls.findIndex(w => w && w.name === LATER_WALL);
+    if(wall < 0){ walls.push({ name: LATER_WALL }); wall = walls.length - 1; }
+
+    const isFile = !!item.fileId;
+    const type = isFile ? FileBox.shelfType(item.mime, item.name) : guessType(item.url);
+    const size = isFile ? FileBox.thickness(item.bytes) : (TYPE_SIZE[type] || 1);
+    const used = books.reduce((s,b)=> s + (b.size || 0), 0);
+    if(used + size > TOTAL_GB) return { ok:false, reason:"full" };
+
+    const book = {
+      id: Date.now() + "" + Math.floor(Math.random()*999),
+      title: item.title,
+      type, url: item.url || "",
+      size, wall,
+      color: TYPE_COLOR[type],
+      deco: "label",
+      lean: Math.random() < 0.12,
+    };
+    if(isFile){                                   // 本の中身は地下の倉庫に置いてある
+      book.fileId  = item.fileId;
+      book.fileName = item.name;
+      book.mime    = item.mime;
+      book.bytes   = item.bytes;
+    }
+    books.push(book);
+
+    try{
+      localStorage.setItem(SHELF_KEY, JSON.stringify({ walls, books }));
+    }catch(e){ return { ok:false, reason:"storage" }; }
+
+    notify({ type:"book-added", title:item.title, wall:LATER_WALL });
+    return { ok:true, wall: LATER_WALL };
+  }
+
+  // 預かりものの見た目(ファイルかリンクか)
+  function kindOf(item){
+    if(item.fileId && hasBox) return FileBox.shelfType(item.mime, item.name);
+    return guessType(item.url);
+  }
+  function describe(item){
+    if(item.fileId && hasBox){
+      return FileBox.kindName(item.mime, item.name) + " ・ " + FileBox.humanSize(item.bytes);
+    }
+    return item.url || "(URLなし)";
+  }
+
+  // ====== 入口の描画 ======
+  function renderHome(){
+    if(bridge.today.date !== today()) bridge.today = { date: today(), count: 0 };
+    $("recStreak").textContent = bridge.streak.count;
+    $("recToday").textContent  = bridge.today.count;
+    $("recSaved").textContent  = bridge.savedMinutes;
+
+    const list = $("queueList");
+    list.innerHTML = "";
+    bridge.queue.forEach(item=>{
+      const li = document.createElement("li");
+      li.style.borderLeftColor = TYPE_COLOR[kindOf(item)];
+
+      const t = document.createElement("div");
+      t.className = "t";
+      t.textContent = item.title;
+      const s = document.createElement("small");
+      s.textContent = describe(item);
+      t.appendChild(s);
+
+      const b = document.createElement("button");
+      b.textContent = "ひらく";
+      b.addEventListener("click", ()=> startWait(item));
+
+      li.appendChild(t); li.appendChild(b);
+      list.appendChild(li);
+    });
+    $("queueEmpty").hidden = bridge.queue.length > 0;
+    $("homeLead").textContent = memoryOnly
+      ? "この端末では記録を保存できません(履歴を残さない設定かもしれません)"
+      : "見たくなったものは、ここで一分だけ預かります";
+
+    $("filePickLabel").hidden = !hasBox;
+    if(hasBox){
+      FileBox.usage().then(u=>{
+        if(!u || !u.quota) return;
+        $("storageNote").textContent =
+          "この端末の書庫:" + FileBox.humanSize(u.usage || 0) + " / 約 " + FileBox.humanSize(u.quota) + " まで";
+      });
+    }
+  }
+
+  // ====== 待合 ======
+  let current = null;     // いま預かっているもの(なければ null)
+  let currentRec = null;  // その中身(ファイルのとき)
+  let timer = null;
+  let left = WAIT_SEC;
+
+  function startWait(item){
+    current = item || null;
+    currentRec = null;
+    // 「いま見る」を押した瞬間に開けるよう、中身は先に出しておく
+    if(current && current.fileId && hasBox){
+      FileBox.load(current.fileId).then(r=>{ currentRec = r || null; }).catch(()=>{});
+    }
+    left = WAIT_SEC;
+    $("countNum").textContent = left;
+    $("cardBody").textContent = CARDS[Math.floor(Math.random()*CARDS.length)];
+    $("btnSkip").hidden = true;
+
+    const keep = $("keeping");
+    if(current){
+      keep.hidden = false;
+      $("keepTitle").textContent = current.title;
+      $("keepUrl").textContent = describe(current);
+    }else{
+      keep.hidden = true;
+    }
+
+    show("Wait");
+    clearInterval(timer);
+    timer = setInterval(tick, 1000);
+    tick(true);
+  }
+
+  function tick(first){
+    if(!first) left--;
+    if(left <= 0){ finishWait(true); return; }
+    $("countNum").textContent = left;
+    // 吸う4秒・吐く6秒の十秒ひとまわり(輪の動きと合わせる)
+    const phase = (WAIT_SEC - left) % 10;
+    $("breathWord").textContent = phase < 4 ? "吸う" : "吐く";
+    if(left <= WAIT_SEC - 15) $("btnSkip").hidden = false;
+  }
+
+  function finishWait(completed){
+    clearInterval(timer);
+    if(completed){
+      // 一分待てた分だけ記録する
+      if(bridge.today.date !== today()) bridge.today = { date: today(), count: 0 };
+      bridge.today.count++;
+      bridge.savedMinutes++;
+      bridge.stats.paused++;
+      const d = today();
+      if(bridge.streak.lastDate !== d){
+        const y = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+        bridge.streak.count = (bridge.streak.lastDate === y) ? bridge.streak.count + 1 : 1;
+        bridge.streak.lastDate = d;
+      }
+      saveBridge();
+    }
+    showChoose(completed);
+  }
+
+  // ====== 選ぶ ======
+  function showChoose(completed){
+    const lead = $("chooseLead");
+    const has = !!current;
+    $("btnShelf").hidden = !has;
+    $("btnOpen").hidden  = !has;
+    $("btnDrop").hidden  = !has;
+    $("btnHome").textContent = has ? "あとで決める" : "入口にもどる";
+
+    if(has){
+      lead.innerHTML = "";
+      lead.append(completed ? "一分、待てました。" : "どうしますか。");
+      const s = document.createElement("small");
+      s.textContent = current.title;
+      lead.appendChild(s);
+    }else{
+      lead.innerHTML = "";
+      lead.append(completed ? "一分、待てました。" : "おつかれさまでした。");
+      const s = document.createElement("small");
+      s.textContent = "そのまま画面を閉じて大丈夫です";
+      lead.appendChild(s);
+    }
+    show("Choose");
+  }
+
+  function dropFromQueue(id){
+    bridge.queue = bridge.queue.filter(q => q.id !== id);
+  }
+  function logAction(action){
+    bridge.log.unshift({ at: new Date().toISOString(), action });
+    bridge.log = bridge.log.slice(0, 50);
+  }
+
+  // ====== 出来事 ======
+  $("btnStart").addEventListener("click", ()=> startWait(null));
+  $("btnSkip").addEventListener("click", ()=> finishWait(false));
+
+  // 手元のファイル(PDF・画像・音声…)を預ける
+  $("filePick").addEventListener("change", async e=>{
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if(!files.length || !hasBox) return;
+    let newest = null;
+    for(const f of files){
+      const rec = await storeFile(f);
+      if(!rec) break;                       // 容量が足りないときはそこで止める
+      const item = itemToQueue(rec);
+      queueItem(item);
+      newest = item;
+    }
+    if(!newest) return;
+    logAction("queued");
+    saveBridge();
+    renderHome();
+    startWait(newest);
+  });
+
+  $("btnShelf").addEventListener("click", ()=>{
+    if(!current) return;
+    const r = addToShelf(current);
+    if(!r.ok){
+      toast(r.reason === "full"
+        ? "書庫の容量が足りません。蔵書館で何か処分しましょう"
+        : "蔵書館へしまえませんでした");
+      return;
+    }
+    bridge.stats.stashed++;
+    dropFromQueue(current.id);
+    logAction("stashed");
+    saveBridge();
+    current = null;
+    renderHome(); show("Home");
+    toast("「" + r.wall + "」の棚に並べました");
+  });
+
+  $("btnOpen").addEventListener("click", ()=>{
+    if(!current) return;
+    const url = current.url;
+    const rec = currentRec;
+    bridge.stats.opened++;
+    dropFromQueue(current.id);
+    logAction("opened");
+    saveBridge();
+    current = null; currentRec = null;
+    renderHome(); show("Home");
+    if(rec){
+      if(!FileBox.openFile(rec)) FileBox.downloadFile(rec);   // 新しい窓が開けない端末むけ
+    }else if(url){
+      window.open(url, "_blank", "noopener");
+    }else{
+      toast("開けるものがありません");
+    }
+  });
+
+  $("btnDrop").addEventListener("click", ()=>{
+    if(!current) return;
+    if(current.fileId && hasBox) FileBox.remove(current.fileId).catch(()=>{});
+    bridge.stats.discarded++;
+    dropFromQueue(current.id);
+    logAction("discarded");
+    saveBridge();
+    current = null; currentRec = null;
+    renderHome(); show("Home");
+    toast("預かりものを捨てました");
+  });
+
+  $("btnHome").addEventListener("click", ()=>{
+    clearInterval(timer);
+    current = null;
+    renderHome(); show("Home");
+  });
+
+  // 待合の途中で画面を離れたら、数え直しにする(こっそり進めない)
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.hidden && $("viewWait").classList.contains("on")){
+      clearInterval(timer);
+      left = WAIT_SEC;
+      $("countNum").textContent = left;
+      timer = setInterval(tick, 1000);
+    }
+  });
+
+  // 他の画面(蔵書館・スクロール制限アプリ)からの知らせ
+  try{
+    const ch = new BroadcastChannel(CHANNEL);
+    ch.onmessage = (e)=>{
+      const d = e.data || {};
+      if(d.type === "queued" || d.type === "bridge-updated"){
+        loadBridge();
+        if($("viewHome").classList.contains("on")) renderHome();
+      }
+    };
+  }catch(e){}
+
+  // ====== 受け取り(共有メニュー・スクロール制限アプリからの呼び出し) ======
+  function queueItem(item){
+    bridge.queue.unshift(item);
+    bridge.queue = bridge.queue.slice(0, 50);
+  }
+
+  async function intake(){
+    const p = new URLSearchParams(location.search);
+    const url = p.get("url") || firstUrl(p.get("text")) || "";
+    const raw = p.get("title") || (url ? "" : (p.get("text") || ""));
+    const from = p.get("from") || "";
+    const shared = p.get("shared") || "";
+
+    // 見た目を汚さないよう、受け取ったら住所から消しておく
+    if(location.search) history.replaceState(null, "", location.pathname);
+
+    let newest = null;
+
+    // 共有メニューからのものは、サービスワーカーが地下の倉庫に置いてくれている
+    if(hasBox){
+      const dropped = await FileBox.inboxDrain();
+      dropped
+        .sort((a,b)=> String(a.addedAt || "").localeCompare(String(b.addedAt || "")))
+        .forEach(it=>{ queueItem(it); newest = it; });
+      if(dropped.length) logAction("queued");
+    }
+
+    // 住所に直接ついてきたリンク(GETでの共有・iOSのショートカットなど)
+    if(url || raw){
+      newest = {
+        id: Date.now() + "" + Math.floor(Math.random()*999),
+        title: titleFor(raw, url),
+        url,
+        addedAt: new Date().toISOString(),
+      };
+      queueItem(newest);
+      logAction("queued");
+    }
+
+    if(newest) saveBridge();
+    renderHome();
+
+    if(newest){ startWait(newest); return; }
+    if(shared === "error") toast("うまく受け取れませんでした");
+    // スクロール制限アプリから飛んできたときは、そのまま一分に入る
+    if(from) startWait(null);
+  }
+
+  loadBridge();
+  if(hasBox) FileBox.askPersist();
+  intake();
+
+  // ====== オフライン対応(PWA) ======
+  if("serviceWorker" in navigator && location.protocol === "https:"){
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
