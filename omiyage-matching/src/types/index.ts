@@ -174,10 +174,12 @@ export interface Payment {
   created_at: Date;
 }
 
-/** 課金プランの定義。金額を1箇所に集約する。 */
+/**
+ * 課金プランの定義。
+ * 金額は通貨ごとに異なるため src/lib/currency.ts の UNLOCK_PLAN_PRICES が持ち、
+ * ここには通貨に依存しない条件だけを置く。
+ */
 export const PAID_UNLOCK_PLAN = {
-  amount: 500,
-  currency: "JPY",
   periodDays: 30,
 } as const;
 

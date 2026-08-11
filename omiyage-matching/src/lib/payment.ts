@@ -1,9 +1,12 @@
 import { PAID_UNLOCK_PLAN, type Payment, type User } from "@/types";
+import { unlockPriceFor, type CurrencyCode } from "./currency";
 import { extendUnlockPeriod } from "./unlock";
 
 /**
- * 投稿しないユーザー向けの「500円で1ヶ月見放題」プラン。
+ * 投稿しないユーザー向けの「1ヶ月見放題」プラン。
  *
+ * 価格は通貨ごとに固定（currency.ts の UNLOCK_PLAN_PRICES）。為替で計算しないため、
+ * レートが動いても表示価格は変わらない。
  * 本番では Stripe Checkout を使い、確定は webhook (checkout.session.completed) で行う。
  * クライアントから直接 unlocked_until を書き換えないこと。
  */
@@ -13,28 +16,38 @@ export interface CheckoutSession {
   /** Stripe Checkout へのリダイレクト先 */
   url: string;
   amount: number;
-  currency: string;
+  currency: CurrencyCode;
+  /** 使用する Stripe の多通貨 Price ID */
+  priceId: string;
 }
 
 /**
  * 決済セッションを作成する。
  *
  * 本番実装:
+ *   const price = unlockPriceFor(currency);
  *   const session = await stripe.checkout.sessions.create({
  *     mode: "payment",
- *     line_items: [{ price: process.env.STRIPE_PRICE_UNLOCK_30D!, quantity: 1 }],
+ *     line_items: [{ price: price.stripePriceId, quantity: 1 }],
+ *     currency: price.currency.toLowerCase(),
  *     success_url: `${origin}/unlock/success?session_id={CHECKOUT_SESSION_ID}`,
  *     cancel_url: `${origin}/`,
  *     client_reference_id: user.uid,
  *   });
  */
-export async function createCheckoutSession(user: User): Promise<CheckoutSession> {
+export async function createCheckoutSession(
+  user: User,
+  currency: CurrencyCode
+): Promise<CheckoutSession> {
+  const price = unlockPriceFor(currency, PAID_UNLOCK_PLAN.periodDays);
   const sessionId = `cs_mock_${user.uid}_${Date.now()}`;
+
   return {
     sessionId,
     url: `/api/payment/mock-complete?session_id=${encodeURIComponent(sessionId)}`,
-    amount: PAID_UNLOCK_PLAN.amount,
-    currency: PAID_UNLOCK_PLAN.currency,
+    amount: price.amount,
+    currency: price.currency,
+    priceId: price.stripePriceId,
   };
 }
 

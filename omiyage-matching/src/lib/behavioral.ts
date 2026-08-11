@@ -8,6 +8,7 @@ import {
   type Souvenir,
 } from "@/types";
 import { matchesCriteria } from "./stats";
+import { convertCurrency, unlockPriceFor, type CurrencyCode } from "./currency";
 
 /**
  * 行動経済学に基づくUI補助ロジック。
@@ -69,10 +70,10 @@ export function getSocialProof(reviews: Review[], criteria: SearchCriteria | nul
 // ---------------------------------------------------------------------------
 
 export interface PriceFraming {
-  /** 見放題プランの総額 */
+  /** 見放題プランの総額（閲覧者の通貨での固定価格） */
   amount: number;
-  currency: string;
-  /** 1日あたりの金額（端数切り上げ） */
+  currency: CurrencyCode;
+  /** 1日あたりの金額 */
   perDay: number;
   /** 比較対象になる、いま買おうとしているお土産の平均価格 */
   averageSouvenirPrice: number | null;
@@ -80,14 +81,19 @@ export interface PriceFraming {
 }
 
 /**
- * 500円という金額を、単体ではなく「これから使うお土産代」と並べて示す。
+ * プラン価格を、単体ではなく「これから使うお土産代」と並べて示す。
  * 比較対象は検索結果の実際の価格帯から取るので、恣意的なアンカーにはならない。
  */
-export function getPriceFraming(candidateSouvenirs: Souvenir[]): PriceFraming {
+export function getPriceFraming(
+  candidateSouvenirs: Souvenir[],
+  viewerCurrency: CurrencyCode
+): PriceFraming {
+  const price = unlockPriceFor(viewerCurrency, PAID_UNLOCK_PLAN.periodDays);
+
   const framing: PriceFraming = {
-    amount: PAID_UNLOCK_PLAN.amount,
-    currency: PAID_UNLOCK_PLAN.currency,
-    perDay: Math.ceil(PAID_UNLOCK_PLAN.amount / PAID_UNLOCK_PLAN.periodDays),
+    amount: price.amount,
+    currency: price.currency,
+    perDay: price.perDay,
     averageSouvenirPrice: null,
     averageSouvenirCurrency: null,
   };
@@ -102,13 +108,15 @@ export function getPriceFraming(candidateSouvenirs: Souvenir[]): PriceFraming {
     byCurrency.set(souvenir.currency, list);
   }
 
-  const [currency, group] = [...byCurrency.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+  const [souvenirCurrency, group] = [...byCurrency.entries()].sort(
+    (a, b) => b[1].length - a[1].length
+  )[0];
   const average = group.reduce((sum, s) => sum + s.price_min, 0) / group.length;
 
   return {
     ...framing,
     averageSouvenirPrice: Math.round(average),
-    averageSouvenirCurrency: currency,
+    averageSouvenirCurrency: souvenirCurrency,
   };
 }
 
@@ -130,24 +138,35 @@ export function defaultNationalityFor(locale: Locale): CountryCode {
 }
 
 /**
- * 予算入力のプリセット。
- * 白紙の数値入力は基準が分からず離脱を招くため、通貨に応じた目安を並べる。
+ * 予算入力のプリセット（1個あたりの単価）。
+ *
+ * 白紙の数値入力は基準が分からず手が止まるため、目安を並べる。
+ * 通貨ごとに手書きすると新しい通貨を足すたびに漏れるので、
+ * 日本円の目安（500 / 1,000 / 2,000 / 5,000円）を換算し、
+ * その通貨で切りのいい数字に丸めて生成する。
  */
+const BUDGET_ANCHORS_JPY = [500, 1000, 2000, 5000];
+
 export function budgetPresets(currency: string): number[] {
-  switch (currency) {
-    case "JPY":
-      return [500, 1000, 2000, 5000];
-    case "KRW":
-      return [5000, 10000, 20000, 50000];
-    case "MXN":
-      return [100, 200, 400, 800];
-    case "USD":
-    case "EUR":
-    case "GBP":
-      return [5, 10, 20, 40];
-    default:
-      return [500, 1000, 2000, 5000];
-  }
+  return BUDGET_ANCHORS_JPY.map((jpy) => {
+    const converted = currency === "JPY" ? jpy : convertCurrency(jpy, "JPY", currency);
+    return converted === null ? jpy : roundToNiceNumber(converted);
+  });
+}
+
+/**
+ * 桁に応じて切りのいい数字に丸める。
+ * 刻みが粗すぎると元の目安からずれる（1,000円が MX$150 になる等）ため、
+ * 桁ごとに刻みを細かく切り替える。
+ */
+function roundToNiceNumber(value: number): number {
+  if (value >= 10000) return Math.round(value / 1000) * 1000;
+  if (value >= 2000) return Math.round(value / 500) * 500;
+  if (value >= 500) return Math.round(value / 50) * 50;
+  if (value >= 100) return Math.round(value / 10) * 10;
+  if (value >= 20) return Math.round(value / 5) * 5;
+  if (value >= 1) return Math.round(value);
+  return Math.round(value * 2) / 2;
 }
 
 // ---------------------------------------------------------------------------

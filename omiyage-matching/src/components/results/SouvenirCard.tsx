@@ -4,6 +4,8 @@ import { AlertTriangle, ExternalLink, Info, Package, ShoppingCart, Snowflake } f
 import type { MatchResult } from "@/lib/matching";
 import { Card, Chip, StarRating } from "@/components/ui/Card";
 import { formatPriceRange, countryLabel } from "@/lib/format";
+import { RATES_UPDATED_AT } from "@/lib/currency";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { TEMPERATURE_ZONES } from "@/types";
 import { ReviewCard } from "@/components/review/ReviewCard";
 
@@ -20,6 +22,17 @@ export function SouvenirCard({
   onRequestUnlock: () => void;
 }) {
   const { souvenir, score, matchedConditions, warnings, reviews } = result;
+  const { formatConverted } = useLocale();
+
+  // 価格帯の下限・上限それぞれを閲覧者通貨に換算した参考表示
+  const convertedMin = formatConverted(souvenir.price_min, souvenir.currency);
+  const convertedMax = formatConverted(souvenir.price_max, souvenir.currency);
+  const convertedRange =
+    convertedMin && convertedMax
+      ? souvenir.price_min === souvenir.price_max
+        ? convertedMin
+        : `${convertedMin} 〜 ${convertedMax.replace(/^約\s*/, "")}`
+      : null;
 
   return (
     <Card className="overflow-hidden">
@@ -47,6 +60,13 @@ export function SouvenirCard({
           <p className="mt-2 text-lg font-black text-primary">
             {formatPriceRange(souvenir.price_min, souvenir.price_max, souvenir.currency)}
           </p>
+          {/* 現地通貨が本体。閲覧者の通貨は参考値として小さく添える */}
+          {convertedRange && (
+            <p className="text-xs font-bold text-gray-400">
+              {convertedRange}
+              <span className="ml-1 text-[10px]">（参考レート {RATES_UPDATED_AT} 時点）</span>
+            </p>
+          )}
 
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Chip tone="neutral">{countryLabel(souvenir.countryCode)}</Chip>

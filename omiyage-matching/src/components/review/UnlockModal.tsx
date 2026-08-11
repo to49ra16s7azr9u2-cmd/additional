@@ -2,10 +2,9 @@
 
 import { useEffect } from "react";
 import { Check, CreditCard, Gift, MessageSquareText, Package, Users, X } from "lucide-react";
-import { PAID_UNLOCK_PLAN } from "@/types";
 import type { ContentStats } from "@/lib/stats";
 import type { PriceFraming, SocialProof } from "@/lib/behavioral";
-import { formatPrice } from "@/lib/format";
+
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 /**
@@ -33,7 +32,7 @@ export function UnlockModal({
   onPay: () => void;
   paying?: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, formatPrice, formatConverted } = useLocale();
 
   useEffect(() => {
     if (!open) return;
@@ -157,7 +156,7 @@ export function UnlockModal({
               </span>
             </span>
             <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-xs font-black text-white">
-              {formatPrice(PAID_UNLOCK_PLAN.amount, PAID_UNLOCK_PLAN.currency)}
+              {formatPrice(priceFraming.amount, priceFraming.currency)}
             </span>
           </button>
         </div>
@@ -166,8 +165,16 @@ export function UnlockModal({
         {priceFraming.averageSouvenirPrice !== null && priceFraming.averageSouvenirCurrency && (
           <p className="mt-3 text-center text-[11px] font-bold text-gray-400">
             いま検討中のお土産は平均{" "}
-            {formatPrice(priceFraming.averageSouvenirPrice, priceFraming.averageSouvenirCurrency)}。
-            失敗して選び直すより、先に他の人の結果を見るほうが安く済みます。
+            {formatPrice(priceFraming.averageSouvenirPrice, priceFraming.averageSouvenirCurrency)}
+            {/* 現地通貨が本体。閲覧者通貨は参考値として括弧で添える */}
+            {(() => {
+              const converted = formatConverted(
+                priceFraming.averageSouvenirPrice,
+                priceFraming.averageSouvenirCurrency
+              );
+              return converted ? `（${converted}）` : "";
+            })()}
+            。 失敗して選び直すより、先に他の人の結果を見るほうが安く済みます。
           </p>
         )}
 

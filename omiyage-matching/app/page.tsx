@@ -23,7 +23,7 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 type View = "search" | "results" | "post";
 
 export default function HomePage() {
-  const { locale, t } = useLocale();
+  const { locale, t, currency, formatPrice } = useLocale();
   const [user, setUser] = useState<User>(MOCK_CURRENT_USER);
   const [reviews, setReviews] = useState<Review[]>(MOCK_REVIEWS);
   const [criteria, setCriteria] = useState<SearchCriteria | null>(null);
@@ -72,8 +72,8 @@ export default function HomePage() {
   const socialProof = useMemo(() => getSocialProof(reviews, criteria), [reviews, criteria]);
 
   const priceFraming = useMemo(
-    () => getPriceFraming(results.map((result) => result.souvenir)),
-    [results]
+    () => getPriceFraming(results.map((result) => result.souvenir), currency),
+    [results, currency]
   );
 
   // 互恵性: ロック中でも上位1件は全文を無料開示し、価値を先に渡してから依頼する
@@ -132,7 +132,7 @@ export default function HomePage() {
   const handlePay = async () => {
     setPaying(true);
     try {
-      const session = await createCheckoutSession(user);
+      const session = await createCheckoutSession(user, currency);
       const { user: nextUser } = applySuccessfulPayment(user, session);
       setUser(nextUser);
       setUnlockModalOpen(false);
@@ -167,6 +167,7 @@ export default function HomePage() {
             </section>
 
             <SearchWizard
+              initialCriteria={criteria}
               onSearch={(next) => {
                 setCriteria(next);
                 setShowCrossCountry(false);
@@ -230,7 +231,11 @@ export default function HomePage() {
             {!unlocked && (
               <Card className="flex flex-col items-start justify-between gap-3 bg-primary-50 p-5 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-sm font-bold text-primary-700">{t("gate.notice")}</p>
+                  <p className="text-sm font-bold text-primary-700">
+                    {t("gate.notice", {
+                      price: formatPrice(priceFraming.amount, priceFraming.currency),
+                    })}
+                  </p>
                   <p className="mt-1 text-xs font-bold text-gray-500">
                     {t("unlock.stats", {
                       reviews: stats.totalReviews,

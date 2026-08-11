@@ -6,6 +6,7 @@ import type { User } from "@/types";
 import { daysUntilLock, isUnlocked } from "@/lib/unlock";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import { LocaleSwitcher } from "@/components/i18n/LocaleSwitcher";
+import { CurrencySwitcher } from "@/components/i18n/CurrencySwitcher";
 
 export function AppHeader({
   user,
@@ -43,6 +44,7 @@ export function AppHeader({
           </Link>
 
           <LocaleSwitcher />
+          <CurrencySwitcher />
 
           <span
             className={`chip ${

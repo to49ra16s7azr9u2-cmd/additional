@@ -36,8 +36,11 @@ const CURRENCY_BY_COUNTRY: Record<CountryCode, string> = {
 };
 
 export function SearchWizard({
+  initialCriteria,
   onSearch,
 }: {
+  /** 検索済みの条件。「条件を変更」で戻ったときに入力を失わないための復元値 */
+  initialCriteria?: SearchCriteria | null;
   onSearch: (criteria: SearchCriteria) => void;
 }) {
   const { locale } = useLocale();
@@ -45,11 +48,15 @@ export function SearchWizard({
   // デフォルト効果: 自国は表示言語から推定して初期選択しておく。
   // 最初のステップが「選択済み」で始まるので着手のハードルが下がる。
   // もちろん他の国に変更できる。
-  const [criteria, setCriteria] = useState<SearchCriteria>({
-    ...EMPTY_SEARCH_CRITERIA,
-    myNationality: defaultNationalityFor(locale),
-  });
-  const [step, setStep] = useState(0);
+  const [criteria, setCriteria] = useState<SearchCriteria>(
+    () =>
+      initialCriteria ?? {
+        ...EMPTY_SEARCH_CRITERIA,
+        myNationality: defaultNationalityFor(locale),
+      }
+  );
+  // 条件を変更しに戻ったときは、最後のステップから再開する
+  const [step, setStep] = useState(initialCriteria ? WIZARD_STEPS.length - 1 : 0);
 
   const completedSteps = useMemo(
     () => WIZARD_STEPS.map((_, index) => isStepComplete(criteria, index)),

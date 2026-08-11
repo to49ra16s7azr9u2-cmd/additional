@@ -127,8 +127,13 @@ create table if not exists public.review_translations (
 create table if not exists public.payments (
   id                  uuid primary key default uuid_generate_v4(),
   user_uid            uuid not null references public.users (uid) on delete cascade,
-  amount              numeric(10, 2) not null,
-  currency            text not null default 'JPY',
+  -- ベトナムドン・インドネシアルピアのような桁の大きい通貨が入るため、
+  -- numeric(10,2) では不足する。整数部を広く取る。
+  amount              numeric(14, 2) not null,
+  -- ISO 4217 の3文字コード。対応通貨は src/lib/currency.ts が正とする
+  currency            text not null default 'JPY' check (currency ~ '^[A-Z]{3}$'),
+  -- 決済時に使用した Stripe の多通貨 Price ID
+  stripe_price_id     text,
   status              text not null default 'pending'
                         check (status in ('pending', 'succeeded', 'failed', 'refunded')),
   provider            text not null default 'stripe',
