@@ -483,7 +483,6 @@ export const MOCK_CURRENT_USER: User = {
   nationality: "JP",
   locale: "ja",
   unlocked_until: null,
-  unlock_source: null,
   has_posted: false,
   created_at: new Date("2026-08-01T00:00:00Z"),
 };

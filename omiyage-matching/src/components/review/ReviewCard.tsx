@@ -13,7 +13,6 @@ import {
 } from "@/lib/i18n";
 import { translateReview, type TranslatedReviewBody } from "@/lib/translate";
 import { useLocale } from "@/components/i18n/LocaleProvider";
-import { unlockPriceFor } from "@/lib/currency";
 
 /**
  * 半匿名プロフィール対応の口コミカード。
@@ -176,8 +175,7 @@ function GatedContent({
   onRequestUnlock: () => void;
   children: React.ReactNode;
 }) {
-  const { t, currency, formatPrice } = useLocale();
-  const planPrice = unlockPriceFor(currency);
+  const { t } = useLocale();
 
   if (unlocked) return <>{children}</>;
 
@@ -194,7 +192,7 @@ function GatedContent({
         <p className="px-4 text-center text-xs font-bold text-gray-600">
           {t("gate.blurbLine1")}
           <br />
-          {t("gate.blurbLine2", { price: formatPrice(planPrice.amount, planPrice.currency) })}
+          {t("gate.blurbLine2")}
         </p>
         <button type="button" className="btn-accent px-5 py-2 text-sm" onClick={onRequestUnlock}>
           {t("gate.readCta")}

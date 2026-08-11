@@ -1,4 +1,4 @@
-import type { User } from "@/types";
+import { UNLOCK_PERIOD_DAYS, type User } from "@/types";
 
 /**
  * ギブ&テイク型の見放題フラグ判定。
@@ -21,7 +21,10 @@ export function daysUntilLock(user: User | null | undefined, now: Date = new Dat
  * DB 側では trigger (extend_unlock_on_review) が同じロジックを担う。
  * クライアント側の楽観的更新（optimistic update）用に用意。
  */
-export function extendUnlockPeriod(postedAt: Date = new Date(), periodDays = 30): Date {
+export function extendUnlockPeriod(
+  postedAt: Date = new Date(),
+  periodDays: number = UNLOCK_PERIOD_DAYS
+): Date {
   const next = new Date(postedAt);
   next.setDate(next.getDate() + periodDays);
   return next;

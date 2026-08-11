@@ -1,38 +1,32 @@
 "use client";
 
 import { useEffect } from "react";
-import { Check, CreditCard, Gift, MessageSquareText, Package, Users, X } from "lucide-react";
+import { Check, Gift, MessageSquareText, Package, Users, X } from "lucide-react";
 import type { ContentStats } from "@/lib/stats";
-import type { PriceFraming, SocialProof } from "@/lib/behavioral";
-
+import type { SocialProof } from "@/lib/behavioral";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 /**
  * アンロック誘導モーダル。
  *
- * 金額を提示する前に、いま読める口コミ数・商品数を必ず表示する
- * （何にお金を払うのかが分からないまま決済に進ませない）。
+ * 開示の経路は「口コミを1件書く」のみ（ギブ&テイク）。有料プランは一旦廃止した。
+ * 依頼する前に、いま読める口コミ数・商品数を必ず示す
+ * （何と引き換えなのかが分からないまま投稿を求めない）。
  */
 export function UnlockModal({
   open,
   stats,
-  priceFraming,
   socialProof,
   onClose,
   onStartPosting,
-  onPay,
-  paying = false,
 }: {
   open: boolean;
   stats: ContentStats;
-  priceFraming: PriceFraming;
   socialProof: SocialProof;
   onClose: () => void;
   onStartPosting: () => void;
-  onPay: () => void;
-  paying?: boolean;
 }) {
-  const { t, formatPrice, formatConverted } = useLocale();
+  const { t } = useLocale();
 
   useEffect(() => {
     if (!open) return;
@@ -71,9 +65,10 @@ export function UnlockModal({
           <h2 id="unlock-modal-title" className="mt-3 text-xl font-black text-gray-800">
             {t("unlock.title")}
           </h2>
+          <p className="mt-1 text-sm font-bold text-accent-600">{t("unlock.freeNote")}</p>
         </div>
 
-        {/* 支払わせる前に、いま何が読めるのかを数字で示す */}
+        {/* 依頼する前に、いま何が読めるのかを数字で示す */}
         <div className="mt-5 rounded-card bg-base p-4">
           <div className="grid grid-cols-2 gap-3">
             <StatBox
@@ -119,68 +114,13 @@ export function UnlockModal({
           ))}
         </ul>
 
-        {/* 2つのアンロック経路 */}
-        <div className="mt-5 space-y-3">
-          <button
-            type="button"
-            onClick={onStartPosting}
-            className="flex w-full items-center justify-between gap-3 rounded-card border-2 border-accent bg-accent-50 px-5 py-4 text-left transition hover:bg-accent-100"
-          >
-            <span>
-              <span className="block text-sm font-black text-gray-800">{t("unlock.freeTitle")}</span>
-              <span className="block text-[11px] font-bold text-gray-500">
-                {t("unlock.freeNote")}
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-black text-white">
-              {t("unlock.freePrice")}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onPay}
-            disabled={paying}
-            className="flex w-full items-center justify-between gap-3 rounded-card border-2 border-gray-100 px-5 py-4 text-left transition hover:border-primary disabled:opacity-60"
-          >
-            <span className="flex items-center gap-2">
-              <CreditCard size={18} className="shrink-0 text-primary" aria-hidden />
-              <span>
-                <span className="block text-sm font-black text-gray-800">
-                  {t("unlock.paidTitle")}
-                </span>
-                <span className="block text-[11px] font-bold text-gray-500">
-                  {t("unlock.paidNote")}／1日あたり約
-                  {formatPrice(priceFraming.perDay, priceFraming.currency)}
-                </span>
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-xs font-black text-white">
-              {formatPrice(priceFraming.amount, priceFraming.currency)}
-            </span>
-          </button>
-        </div>
-
-        {/* アンカーは恣意的な参照点ではなく、いま検討中のお土産の実際の平均価格 */}
-        {priceFraming.averageSouvenirPrice !== null && priceFraming.averageSouvenirCurrency && (
-          <p className="mt-3 text-center text-[11px] font-bold text-gray-400">
-            いま検討中のお土産は平均{" "}
-            {formatPrice(priceFraming.averageSouvenirPrice, priceFraming.averageSouvenirCurrency)}
-            {/* 現地通貨が本体。閲覧者通貨は参考値として括弧で添える */}
-            {(() => {
-              const converted = formatConverted(
-                priceFraming.averageSouvenirPrice,
-                priceFraming.averageSouvenirCurrency
-              );
-              return converted ? `（${converted}）` : "";
-            })()}
-            。 失敗して選び直すより、先に他の人の結果を見るほうが安く済みます。
-          </p>
-        )}
+        <button type="button" className="btn-primary mt-6 w-full" onClick={onStartPosting}>
+          {t("unlock.freeTitle")}
+        </button>
 
         <button
           type="button"
-          className="mt-3 w-full rounded-full py-2 text-sm font-bold text-gray-400 transition hover:text-gray-600"
+          className="mt-2 w-full rounded-full py-2 text-sm font-bold text-gray-400 transition hover:text-gray-600"
           onClick={onClose}
         >
           {t("unlock.later")}

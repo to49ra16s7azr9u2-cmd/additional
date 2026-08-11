@@ -1,14 +1,12 @@
 import {
   DEFAULT_LOCALE_BY_COUNTRY,
-  PAID_UNLOCK_PLAN,
   type CountryCode,
   type Locale,
   type Review,
   type SearchCriteria,
-  type Souvenir,
 } from "@/types";
 import { matchesCriteria } from "./stats";
-import { convertCurrency, unlockPriceFor, type CurrencyCode } from "./currency";
+import { convertCurrency } from "./currency";
 
 /**
  * 行動経済学に基づくUI補助ロジック。
@@ -66,62 +64,7 @@ export function getSocialProof(reviews: Review[], criteria: SearchCriteria | nul
 }
 
 // ---------------------------------------------------------------------------
-// 3. アンカリング / 価格の再フレーミング
-// ---------------------------------------------------------------------------
-
-export interface PriceFraming {
-  /** 見放題プランの総額（閲覧者の通貨での固定価格） */
-  amount: number;
-  currency: CurrencyCode;
-  /** 1日あたりの金額 */
-  perDay: number;
-  /** 比較対象になる、いま買おうとしているお土産の平均価格 */
-  averageSouvenirPrice: number | null;
-  averageSouvenirCurrency: string | null;
-}
-
-/**
- * プラン価格を、単体ではなく「これから使うお土産代」と並べて示す。
- * 比較対象は検索結果の実際の価格帯から取るので、恣意的なアンカーにはならない。
- */
-export function getPriceFraming(
-  candidateSouvenirs: Souvenir[],
-  viewerCurrency: CurrencyCode
-): PriceFraming {
-  const price = unlockPriceFor(viewerCurrency, PAID_UNLOCK_PLAN.periodDays);
-
-  const framing: PriceFraming = {
-    amount: price.amount,
-    currency: price.currency,
-    perDay: price.perDay,
-    averageSouvenirPrice: null,
-    averageSouvenirCurrency: null,
-  };
-
-  if (candidateSouvenirs.length === 0) return framing;
-
-  // 通貨が混ざると平均に意味がなくなるため、最頻の通貨に揃える
-  const byCurrency = new Map<string, Souvenir[]>();
-  for (const souvenir of candidateSouvenirs) {
-    const list = byCurrency.get(souvenir.currency) ?? [];
-    list.push(souvenir);
-    byCurrency.set(souvenir.currency, list);
-  }
-
-  const [souvenirCurrency, group] = [...byCurrency.entries()].sort(
-    (a, b) => b[1].length - a[1].length
-  )[0];
-  const average = group.reduce((sum, s) => sum + s.price_min, 0) / group.length;
-
-  return {
-    ...framing,
-    averageSouvenirPrice: Math.round(average),
-    averageSouvenirCurrency: souvenirCurrency,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 4. デフォルト効果 / 入力コストの削減
+// 3. デフォルト効果 / 入力コストの削減
 // ---------------------------------------------------------------------------
 
 const COUNTRY_BY_LOCALE = Object.entries(DEFAULT_LOCALE_BY_COUNTRY).reduce(
@@ -170,7 +113,7 @@ function roundToNiceNumber(value: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// 5. ゴール勾配（goal-gradient）: 進捗の可視化
+// 4. ゴール勾配（goal-gradient）: 進捗の可視化
 // ---------------------------------------------------------------------------
 
 export interface WizardProgress {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CreditCard, Gift, Lock, Trophy, Unlock } from "lucide-react";
+import { Gift, Lock, Trophy, Unlock } from "lucide-react";
 import type { User } from "@/types";
 import { daysUntilLock, isUnlocked } from "@/lib/unlock";
 import { useLocale } from "@/components/i18n/LocaleProvider";
@@ -53,9 +53,6 @@ export function AppHeader({
           >
             {unlocked ? <Unlock size={12} aria-hidden /> : <Lock size={12} aria-hidden />}
             {unlocked ? t("header.unlocked", { days: remainingDays }) : t("header.locked")}
-            {unlocked && user.unlock_source === "payment" && (
-              <CreditCard size={11} className="ml-0.5" aria-hidden />
-            )}
           </span>
 
           <button type="button" onClick={onPostClick} className="btn-accent px-4 py-2 text-sm">

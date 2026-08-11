@@ -23,13 +23,11 @@ app/
   sitemap.ts / robots.ts         自動生成ページを含むサイトマップ
   api/products/search/route.ts   GET /api/products/search?q=&country=  多国籍EC横断検索
   api/suggest/route.ts           GET /api/suggest?q=&country=          ハイブリッドサジェスト
-  api/payment/checkout/route.ts  POST 500円プランの決済セッション作成
 src/
-  types/index.ts                 User / Souvenir / Review / NormalizedProduct / Payment 等
+  types/index.ts                 User / Souvenir / Review / NormalizedProduct 等
   lib/
     unlock.ts                    isUnlocked() ほか見放題期限の判定
-    payment.ts                   500円 / 1ヶ月プランの決済セッションと確定処理
-    stats.ts                     課金導線の前に出すコンテンツ数の集計
+    stats.ts                     投稿を依頼する前に出すコンテンツ数の集計
     transportSafety.ts           filterByTransportSafety() 持ち運び安全判定
     ecClients.ts                 楽天 / Amazon / Mercado Libre / Coupang / Skimlinks のクライアント
     searchGlobalProducts.ts      対象国に応じたEC APIルーター＆正規化
@@ -56,33 +54,22 @@ db/schema.sql                    Supabase (PostgreSQL) スキーマ + トリガ�
 | `flight_checked`（預け荷物OK） | `is_fragile: true` に破損注意の警告アイコンを表示 |
 | `train_or_car`（新幹線・車） | `temperature_zone` が常温以外、または賞味期限が短い商品に注意喚起 |
 
-### 2. 閲覧制御 — `isUnlocked(user)` と2つのアンロック経路
+### 2. 閲覧制御 — `isUnlocked(user)`
 
-`users.unlocked_until` が現在時刻より未来なら開示。獲得経路は `unlock_source` で区別する。
+`users.unlocked_until` が現在時刻より未来なら開示。開示の経路は**口コミの投稿のみ**（ギブ＆テイク）で、投稿日時 + 30日に更新される。DB側は `trg_extend_unlock_on_review` が同じ処理を担い、残存期間があれば積み増す。
 
-| 経路 | 条件 | 付与 | DB側の処理 |
-| --- | --- | --- | --- |
-| ギブ＆テイク | 口コミを1件投稿 | 投稿日時 + 30日 | `trg_extend_unlock_on_review` |
-| 課金 | 各国通貨の固定価格（日本は500円） | 決済確定 + 30日 | `trg_extend_unlock_on_payment` |
-
-どちらも残存期間があれば積み増す。課金は Stripe Checkout を前提とし、**確定は webhook 側で行う**（クライアントの応答だけで `unlocked_until` を延長しない）。
+> 有料プラン（500円 / 1ヶ月）は一旦廃止した。口コミが十分に集まる前に課金導線を作っても、対価に見合う中身がないため。復活させる場合は git 履歴の `5b069d4` に Stripe 多通貨対応・`payments` テーブル・確定トリガーの実装が残っている。
 
 - **ロック中**: 商品名・画像・価格帯・★評価・購入ボタンのみ。口コミ本文は `backdrop-blur` ですりガラス化。
 - **見放題中**: 6条件クロス検索結果、口コミ全文、渡した時の反応、失敗談をフル開示。
 
-**課金前のコンテンツ数提示**: `getContentStats()` で「いま読める口コミ数 / 掲載商品数」と「うち現在の検索条件に一致する件数」を集計し、金額を出すより先にモーダル上部へ表示する。何に払うのか分からないまま決済へ進ませない。
+**依頼前のコンテンツ数提示**: `getContentStats()` で「いま読める口コミ数 / 掲載商品数」と「うち現在の検索条件に一致する件数」を集計し、投稿を依頼する前にモーダル上部へ表示する。何と引き換えなのか分からないまま投稿を求めない。
 
 ### 2-a. 多通貨対応（`src/lib/currency.ts`）
 
 38通貨に対応（JPY / KRW / CNY / TWD / HKD / SGD / MYR / THB / VND / PHP / IDR / INR / AUD / NZD / EUR / GBP / CHF / SEK / NOK / DKK / PLN / CZK / HUF / RON / USD / CAD / MXN / BRL / ARS / CLP / COP / PEN / TRY / ILS / AED / SAR / EGP / ZAR）。表示通貨はヘッダーで切り替えられ、言語とは独立して選べる（英語で読みながらタイバーツで金額を見る、など）。
 
-**性質の違う2種類の金額を混ぜない**のがこの設計の要点。
-
-| | 見放題プランの価格 | お土産の商品価格 |
-| --- | --- | --- |
-| 決め方 | 通貨ごとの**固定価格**（¥500 / $3.50 / ₩4,900 / ₫89,000 …） | 外部ECから来る**現地通貨が本体** |
-| 為替 | 使わない。レートが動いても表示価格は変わらない | 閲覧者通貨への換算を「約」付きで併記 |
-| 決済 | Stripe の多通貨 Price ID と1対1で対応 | 換算値は決済に使わない |
+お土産の商品価格は外部ECから来るため**現地通貨が本体**で、閲覧者通貨への換算は「約」付きの参考表示に留める。
 
 為替レートは `currency.ts` 内の固定スナップショット（`RATES_UPDATED_AT` に取得日を記載）で、実レートではない。本番では為替APIを日次取得してテーブルを差し替える。換算表示には必ず「約」と参考レートの日付を添え、決済額と誤解されないようにしている。
 
@@ -153,12 +140,11 @@ UI言語は7言語（ja / en / es / ko / fr / de / it）。`LocaleProvider` が�
 | ゴール勾配 | ウィザードに進捗バーと「あと◯ステップ」 | 残りが少ないほど完了率が上がる。完了時は「入力完了！」 |
 | デフォルト効果 | 表示言語から自国を推定して初期選択（`defaultNationalityFor`） | 最初の1問が選択済みで始まり、着手コストが下がる |
 | アンカリング | 予算入力に通貨別プリセット（`budgetPresets`） | 白紙の数値欄は基準が分からず手が止まる |
-| 価格の再フレーミング | ¥500 を「1日あたり約¥17」と併記し、検討中のお土産の実平均価格と並置（`getPriceFraming`） | 参照点を恣意的に作らず、実際の支出と比較させる |
 | 社会的証明 | 条件に一致する口コミの**実人数**を表示（`getSocialProof`） | 水増しをしないため、少数なら少数のまま出す |
 | 損失フレーミング | 除外バナーに、除外された商品に紐づく失敗談の実件数を併記 | リスクの実在を示す。件数は除外商品に紐づくものだけを数える |
 | 入力コストの削減 | 投稿フォームが直前の検索条件（国籍・関係性・用途・持ち運び）を引き継ぐ | 同じ内容を2度入力させない。自動入力済みであることは明示する |
 
-**採用しなかったもの**: 偽の残り時間カウントダウン、「他◯人が閲覧中」の水増し、初期状態で有料プランを選択済みにするプリチェック、解約導線を隠す設計。短期のCVは上がっても、口コミの信頼性という本サービスの前提を壊すため。
+**採用しなかったもの**: 偽の残り時間カウントダウン、「他◯人が閲覧中」の水増し、投稿を必須と誤認させる表現。短期のCVは上がっても、口コミの信頼性という本サービスの前提を壊すため。
 
 ## デザイン
 

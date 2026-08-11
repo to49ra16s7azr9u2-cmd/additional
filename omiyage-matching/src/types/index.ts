@@ -136,8 +136,8 @@ export const DEFAULT_LOCALE_BY_COUNTRY: Record<CountryCode, Locale> = {
 
 export type AuthProvider = "google" | "line";
 
-/** 見放題の獲得経路。口コミ投稿（ギブ&テイク）か、500円の課金か。 */
-export type UnlockSource = "review" | "payment";
+/** 見放題の付与期間。口コミ1件の投稿で、この日数だけ開示される。 */
+export const UNLOCK_PERIOD_DAYS = 30;
 
 export interface User {
   uid: string;
@@ -146,42 +146,12 @@ export interface User {
   nationality: CountryCode;
   /** 表示言語。口コミの翻訳先の既定値にもなる */
   locale: Locale;
-  /** 直近の投稿または課金によって延長される「見放題」期限。未取得の場合は null */
+  /** 直近の投稿によって延長される「見放題」期限。未投稿の場合は null */
   unlocked_until: Date | null;
-  /** 現在の見放題がどちらの経路で得られたか */
-  unlock_source: UnlockSource | null;
   /** 一度でも口コミを投稿したことがあるか */
   has_posted: boolean;
   created_at: Date;
 }
-
-// ---------------------------------------------------------------------------
-// Payment（投稿しない人向けの500円/1ヶ月プラン）
-// ---------------------------------------------------------------------------
-
-export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded";
-
-export interface Payment {
-  id: string;
-  user_uid: string;
-  amount: number; // 500
-  currency: string; // JPY
-  status: PaymentStatus;
-  provider: "stripe";
-  provider_session_id: string | null;
-  /** 決済成功時に付与される見放題期限 */
-  granted_until: Date | null;
-  created_at: Date;
-}
-
-/**
- * 課金プランの定義。
- * 金額は通貨ごとに異なるため src/lib/currency.ts の UNLOCK_PLAN_PRICES が持ち、
- * ここには通貨に依存しない条件だけを置く。
- */
-export const PAID_UNLOCK_PLAN = {
-  periodDays: 30,
-} as const;
 
 // ---------------------------------------------------------------------------
 // Souvenir（お土産商品マスタ）

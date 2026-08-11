@@ -9,8 +9,7 @@ import { filterByTransportSafety } from "@/lib/transportSafety";
 import { extendUnlockPeriod, isUnlocked } from "@/lib/unlock";
 import { getContentStats } from "@/lib/stats";
 import { findCrossCountryExamples } from "@/lib/crossCountry";
-import { applySuccessfulPayment, createCheckoutSession } from "@/lib/payment";
-import { getPriceFraming, getSocialProof, pickFreePreviewReviewId } from "@/lib/behavioral";
+import { getSocialProof, pickFreePreviewReviewId } from "@/lib/behavioral";
 import { AppHeader } from "@/components/AppHeader";
 import { SearchWizard } from "@/components/wizard/SearchWizard";
 import { SouvenirCard } from "@/components/results/SouvenirCard";
@@ -23,13 +22,12 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 type View = "search" | "results" | "post";
 
 export default function HomePage() {
-  const { locale, t, currency, formatPrice } = useLocale();
+  const { locale, t } = useLocale();
   const [user, setUser] = useState<User>(MOCK_CURRENT_USER);
   const [reviews, setReviews] = useState<Review[]>(MOCK_REVIEWS);
   const [criteria, setCriteria] = useState<SearchCriteria | null>(null);
   const [view, setView] = useState<View>("search");
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
-  const [paying, setPaying] = useState(false);
   const [showCrossCountry, setShowCrossCountry] = useState(false);
 
   const unlocked = isUnlocked(user);
@@ -70,11 +68,6 @@ export default function HomePage() {
   }, [criteria, reviews]);
 
   const socialProof = useMemo(() => getSocialProof(reviews, criteria), [reviews, criteria]);
-
-  const priceFraming = useMemo(
-    () => getPriceFraming(results.map((result) => result.souvenir), currency),
-    [results, currency]
-  );
 
   // 互恵性: ロック中でも上位1件は全文を無料開示し、価値を先に渡してから依頼する
   const freePreviewReviewId = useMemo(
@@ -119,28 +112,8 @@ export default function HomePage() {
       ...current,
       has_posted: true,
       unlocked_until: extendUnlockPeriod(now),
-      unlock_source: "review",
     }));
     setView(criteria ? "results" : "search");
-  };
-
-  /**
-   * 500円プランの決済。
-   * プロトタイプでは Checkout セッション作成後に成功を即時反映しているが、
-   * 本番では Stripe webhook の受信をもって unlocked_until を延長する。
-   */
-  const handlePay = async () => {
-    setPaying(true);
-    try {
-      const session = await createCheckoutSession(user, currency);
-      const { user: nextUser } = applySuccessfulPayment(user, session);
-      setUser(nextUser);
-      setUnlockModalOpen(false);
-    } catch (error) {
-      console.warn("[HomePage] checkout failed", error);
-    } finally {
-      setPaying(false);
-    }
   };
 
   return (
@@ -231,11 +204,7 @@ export default function HomePage() {
             {!unlocked && (
               <Card className="flex flex-col items-start justify-between gap-3 bg-primary-50 p-5 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-sm font-bold text-primary-700">
-                    {t("gate.notice", {
-                      price: formatPrice(priceFraming.amount, priceFraming.currency),
-                    })}
-                  </p>
+                  <p className="text-sm font-bold text-primary-700">{t("gate.notice")}</p>
                   <p className="mt-1 text-xs font-bold text-gray-500">
                     {t("unlock.stats", {
                       reviews: stats.totalReviews,
@@ -292,15 +261,12 @@ export default function HomePage() {
       <UnlockModal
         open={unlockModalOpen}
         stats={stats}
-        priceFraming={priceFraming}
         socialProof={socialProof}
-        paying={paying}
         onClose={() => setUnlockModalOpen(false)}
         onStartPosting={() => {
           setUnlockModalOpen(false);
           setView("post");
         }}
-        onPay={handlePay}
       />
     </div>
   );
