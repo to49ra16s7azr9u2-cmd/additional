@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-primary: #ff8a00;
+    --color-accent: #2ecc71;
+    --color-base: #faf9f6;
+  }
+
+  body {
+    background-color: var(--color-base);
+    color: #3d3833;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .card-soft {
+    @apply rounded-card bg-white shadow-soft;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold;
+  }
+
+  .btn-primary {
+    @apply rounded-full bg-primary px-6 py-3 font-bold text-white shadow-soft transition
+           hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none;
+  }
+
+  .btn-accent {
+    @apply rounded-full bg-accent px-6 py-3 font-bold text-white shadow-soft transition
+           hover:bg-accent-600 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none;
+  }
+
+  .btn-ghost {
+    @apply rounded-full border-2 border-gray-200 bg-white px-6 py-3 font-bold text-gray-600
+           transition hover:border-primary hover:text-primary;
+  }
+
+  .option-card {
+    @apply flex flex-col items-center justify-center gap-2 rounded-card border-2 border-transparent
+           bg-white p-5 text-center shadow-soft transition hover:-translate-y-0.5 hover:border-primary-400;
+  }
+
+  .option-card-selected {
+    @apply border-primary bg-primary-50 ring-4 ring-primary-100;
+  }
+}
