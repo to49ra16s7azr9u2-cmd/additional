@@ -31,7 +31,7 @@ export function generateStaticParams(): { slug: string[] }[] {
 
 export function generateMetadata({ params }: { params: { slug: string[] } }): Metadata {
   const combo = slugToCombo(params.slug);
-  if (!combo) return { title: "お土産マッチング" };
+  if (!combo) return {};
 
   const data = buildSeoPageData(combo, MOCK_SOUVENIRS, MOCK_REVIEWS);
 
@@ -98,7 +98,7 @@ export default function OmiyageSeoPage({ params }: { params: { slug: string[] } 
       <header className="space-y-3">
         <nav className="text-xs font-bold text-gray-400">
           <Link href="/" className="hover:text-primary">
-            お土産マッチング
+            SouvenirMarket
           </Link>
           <span className="mx-1">/</span>
           <span>{countryLabel(combo.receiver)}へのお土産</span>

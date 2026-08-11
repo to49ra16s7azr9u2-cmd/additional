@@ -15,7 +15,7 @@ export type MessageKey = keyof typeof MESSAGES.ja;
 const MESSAGES = {
   ja: {
     "app.tagline": "失敗しない手土産を、世界中から",
-    "app.title": "お土産マッチング",
+    "app.title": "SouvenirMarket",
     "header.locked": "閲覧制限中",
     "header.unlocked": "見放題 残り{days}日",
     "header.write": "口コミを書く",
@@ -45,7 +45,7 @@ const MESSAGES = {
   },
   en: {
     "app.tagline": "Gifts that never miss, from anywhere",
-    "app.title": "Omiyage Matching",
+    "app.title": "SouvenirMarket",
     "header.locked": "Locked",
     "header.unlocked": "{days} days left",
     "header.write": "Write a review",
@@ -75,7 +75,7 @@ const MESSAGES = {
   },
   es: {
     "app.tagline": "Regalos que siempre aciertan, desde cualquier país",
-    "app.title": "Omiyage Matching",
+    "app.title": "SouvenirMarket",
     "header.locked": "Bloqueado",
     "header.unlocked": "Quedan {days} días",
     "header.write": "Escribir reseña",
@@ -105,7 +105,7 @@ const MESSAGES = {
   },
   ko: {
     "app.tagline": "실패하지 않는 선물을, 전 세계에서",
-    "app.title": "오미야게 매칭",
+    "app.title": "SouvenirMarket",
     "header.locked": "열람 제한 중",
     "header.unlocked": "{days}일 남음",
     "header.write": "리뷰 쓰기",
@@ -135,7 +135,7 @@ const MESSAGES = {
   },
   fr: {
     "app.tagline": "Des cadeaux qui font mouche, partout dans le monde",
-    "app.title": "Omiyage Matching",
+    "app.title": "SouvenirMarket",
     "header.locked": "Verrouillé",
     "header.unlocked": "{days} jours restants",
     "header.write": "Écrire un avis",
@@ -165,7 +165,7 @@ const MESSAGES = {
   },
   de: {
     "app.tagline": "Mitbringsel, die immer ankommen — weltweit",
-    "app.title": "Omiyage Matching",
+    "app.title": "SouvenirMarket",
     "header.locked": "Gesperrt",
     "header.unlocked": "Noch {days} Tage",
     "header.write": "Bewertung schreiben",
@@ -195,7 +195,7 @@ const MESSAGES = {
   },
   it: {
     "app.tagline": "Regali che non sbagliano, da tutto il mondo",
-    "app.title": "Omiyage Matching",
+    "app.title": "SouvenirMarket",
     "header.locked": "Bloccato",
     "header.unlocked": "{days} giorni rimasti",
     "header.write": "Scrivi una recensione",

@@ -1,5 +1,5 @@
 /**
- * お土産マッチング（仮） - 型定義 & DBスキーマ対応の共通型
+ * SouvenirMarket - 型定義 & DBスキーマ対応の共通型
  *
  * この型は Supabase (PostgreSQL) のテーブル定義と 1:1 で対応する想定。
  * db/schema.sql を参照。

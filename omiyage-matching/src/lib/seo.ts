@@ -201,7 +201,7 @@ export function findRelatedCombos(
 }
 
 /** サイト全体の正規URLを組み立てる。 */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://omiyage-matching.example";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://souvenirmarket.example";
 
 export function comboUrl(combo: SeoCombo): string {
   return `${SITE_URL}/omiyage/${comboToSlug(combo).join("/")}`;

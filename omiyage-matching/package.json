@@ -1,8 +1,8 @@
 {
-  "name": "omiyage-matching",
+  "name": "souvenirmarket",
   "private": true,
   "version": "0.1.0",
-  "description": "お土産マッチング（仮） - グローバル対応お土産検索・口コミ共有プラットフォーム プロトタイプ",
+  "description": "SouvenirMarket - グローバル対応お土産検索・口コミ共有プラットフォーム プロトタイプ",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

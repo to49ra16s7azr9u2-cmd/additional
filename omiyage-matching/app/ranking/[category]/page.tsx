@@ -26,9 +26,11 @@ function findCategory(value: string) {
 
 export function generateMetadata({ params }: { params: { category: string } }): Metadata {
   const category = findCategory(params.category);
-  if (!category) return { title: "お土産マッチング" };
+  if (!category) return {};
 
-  const title = `${category.label}お土産ランキング｜お土産マッチング`;
+  // ブランド名はルートレイアウトの title.template ("%s｜SouvenirMarket") が付与するので、
+  // ここでは付けない（付けると "…｜SouvenirMarket｜SouvenirMarket" と二重になる）
+  const title = `${category.label}お土産ランキング`;
   return {
     title,
     description: `${category.description}。実際に渡した人の口コミ件数と評価から自動集計したランキングです。`,
@@ -47,7 +49,7 @@ export default function RankingPage({ params }: { params: { category: string } }
       <header className="space-y-3">
         <nav className="text-xs font-bold text-gray-400">
           <Link href="/" className="hover:text-primary">
-            お土産マッチング
+            SouvenirMarket
           </Link>
           <span className="mx-1">/</span>
           <span>ランキング</span>
