@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Gift, Lock, Trophy, Unlock } from "lucide-react";
+import { Lock, Trophy, Unlock } from "lucide-react";
 import type { User } from "@/types";
 import { daysUntilLock, isUnlocked } from "@/lib/unlock";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import { LocaleSwitcher } from "@/components/i18n/LocaleSwitcher";
 import { CurrencySwitcher } from "@/components/i18n/CurrencySwitcher";
+import { AppIcon } from "@/components/ui/AppIcon";
 
 export function AppHeader({
   user,
@@ -23,8 +24,8 @@ export function AppHeader({
     <header className="sticky top-0 z-30 border-b border-primary-100 bg-base/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-white shadow-soft">
-            <Gift size={20} aria-hidden />
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white shadow-soft">
+            <AppIcon size={26} />
           </span>
           <span>
             <span className="block text-base font-black leading-tight text-gray-800">
