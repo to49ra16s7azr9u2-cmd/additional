@@ -1,21 +1,35 @@
 "use client";
 
 import { useEffect } from "react";
-import { Gift, X, Check } from "lucide-react";
+import { Check, CreditCard, Gift, MessageSquareText, Package, X } from "lucide-react";
+import { PAID_UNLOCK_PLAN } from "@/types";
+import type { ContentStats } from "@/lib/stats";
+import { formatPrice } from "@/lib/format";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 /**
  * アンロック誘導モーダル。
- * 「口コミを1件書く → 30日間見放題」というギブ&テイクの契約内容を明示する。
+ *
+ * 金額を提示する前に、いま読める口コミ数・商品数を必ず表示する
+ * （何にお金を払うのかが分からないまま決済に進ませない）。
  */
 export function UnlockModal({
   open,
+  stats,
   onClose,
   onStartPosting,
+  onPay,
+  paying = false,
 }: {
   open: boolean;
+  stats: ContentStats;
   onClose: () => void;
   onStartPosting: () => void;
+  onPay: () => void;
+  paying?: boolean;
 }) {
+  const { t } = useLocale();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -32,60 +46,133 @@ export function UnlockModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="unlock-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"
     >
       <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm" onClick={onClose} aria-hidden />
 
-      <div className="relative w-full max-w-md rounded-card bg-white p-7 shadow-softlg">
+      <div className="relative my-auto w-full max-w-md rounded-card bg-white p-7 shadow-softlg">
         <button
           type="button"
           onClick={onClose}
-          aria-label="閉じる"
+          aria-label="close"
           className="absolute right-4 top-4 rounded-full p-1 text-gray-400 transition hover:bg-gray-100"
         >
           <X size={20} aria-hidden />
         </button>
 
         <div className="flex flex-col items-center text-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-50 text-primary">
-            <Gift size={30} aria-hidden />
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-50 text-primary">
+            <Gift size={26} aria-hidden />
           </span>
-          <h2 id="unlock-modal-title" className="mt-4 text-xl font-black text-gray-800">
-            口コミを1件書いて
-            <br />
-            <span className="text-primary">1ヶ月見放題</span>にする
+          <h2 id="unlock-modal-title" className="mt-3 text-xl font-black text-gray-800">
+            {t("unlock.title")}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-gray-500">
-            最近渡したお土産の体験を1件シェアすると、
-            <br />
-            投稿した日から30日間すべての口コミが読めます。
-          </p>
         </div>
 
-        <ul className="mt-6 space-y-2 rounded-card bg-accent-50 p-4">
+        {/* 支払わせる前に、いま何が読めるのかを数字で示す */}
+        <div className="mt-5 rounded-card bg-base p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <StatBox
+              icon={<MessageSquareText size={16} aria-hidden />}
+              value={stats.totalReviews}
+              label={t("review.reaction")}
+            />
+            <StatBox
+              icon={<Package size={16} aria-hidden />}
+              value={stats.totalSouvenirs}
+              label="products"
+            />
+          </div>
+          <p className="mt-3 text-center text-xs font-bold text-gray-500">
+            {t("unlock.stats", { reviews: stats.totalReviews, souvenirs: stats.totalSouvenirs })}
+          </p>
+          {stats.matchingReviews !== null && (
+            <p className="mt-1 text-center text-xs font-black text-primary">
+              {t("unlock.statsForCondition", { reviews: stats.matchingReviews })}
+            </p>
+          )}
+        </div>
+
+        <ul className="mt-4 space-y-1.5">
           {[
             "6条件クロス検索の結果をフル表示",
             "渡した時のリアルな反応を全文閲覧",
             "「機内持ち込みで没収された」等の失敗談",
           ].map((benefit) => (
-            <li key={benefit} className="flex items-start gap-2 text-sm font-bold text-accent-600">
-              <Check size={16} className="mt-0.5 shrink-0" aria-hidden />
+            <li key={benefit} className="flex items-start gap-2 text-xs font-bold text-accent-600">
+              <Check size={14} className="mt-0.5 shrink-0" aria-hidden />
               {benefit}
             </li>
           ))}
         </ul>
 
-        <button type="button" className="btn-primary mt-6 w-full" onClick={onStartPosting}>
-          口コミを書く（約1分）
-        </button>
+        {/* 2つのアンロック経路 */}
+        <div className="mt-5 space-y-3">
+          <button
+            type="button"
+            onClick={onStartPosting}
+            className="flex w-full items-center justify-between gap-3 rounded-card border-2 border-accent bg-accent-50 px-5 py-4 text-left transition hover:bg-accent-100"
+          >
+            <span>
+              <span className="block text-sm font-black text-gray-800">{t("unlock.freeTitle")}</span>
+              <span className="block text-[11px] font-bold text-gray-500">
+                {t("unlock.freeNote")}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-black text-white">
+              {t("unlock.freePrice")}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onPay}
+            disabled={paying}
+            className="flex w-full items-center justify-between gap-3 rounded-card border-2 border-gray-100 px-5 py-4 text-left transition hover:border-primary disabled:opacity-60"
+          >
+            <span className="flex items-center gap-2">
+              <CreditCard size={18} className="shrink-0 text-primary" aria-hidden />
+              <span>
+                <span className="block text-sm font-black text-gray-800">
+                  {t("unlock.paidTitle")}
+                </span>
+                <span className="block text-[11px] font-bold text-gray-500">
+                  {t("unlock.paidNote")}
+                </span>
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-xs font-black text-white">
+              {formatPrice(PAID_UNLOCK_PLAN.amount, PAID_UNLOCK_PLAN.currency)}
+            </span>
+          </button>
+        </div>
+
         <button
           type="button"
-          className="mt-2 w-full rounded-full py-2 text-sm font-bold text-gray-400 transition hover:text-gray-600"
+          className="mt-3 w-full rounded-full py-2 text-sm font-bold text-gray-400 transition hover:text-gray-600"
           onClick={onClose}
         >
-          あとで
+          {t("unlock.later")}
         </button>
       </div>
+    </div>
+  );
+}
+
+function StatBox({
+  icon,
+  value,
+  label,
+}: {
+  icon: React.ReactNode;
+  value: number;
+  label: string;
+}) {
+  return (
+    <div className="rounded-card bg-white p-3 text-center shadow-soft">
+      <span className="flex items-center justify-center gap-1 text-primary">{icon}</span>
+      <p className="mt-1 text-2xl font-black leading-none text-gray-800">{value}</p>
+      <p className="mt-1 truncate text-[10px] font-bold text-gray-400">{label}</p>
     </div>
   );
 }

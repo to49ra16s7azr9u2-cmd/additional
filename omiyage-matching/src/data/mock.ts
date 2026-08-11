@@ -200,6 +200,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 700,
     headcount: 15,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "メキシコのオフィスで配ったら「抹茶の味は初めて！」と大盛り上がり。個包装なので配りやすく、机の上に置いておいたら10分で消えました。甘さ控えめが心配でしたが、逆に「甘すぎなくて食べやすい」と好評でした。",
     failure_story: null,
@@ -219,6 +220,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 800,
     headcount: 4,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "ホストファミリーの子どもたちが取り合いになるくらい人気でした。パッケージが日本語なのも「クールだ」と喜ばれます。手荷物でも問題なく通過できました。",
     failure_story: null,
@@ -238,6 +240,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 1600,
     headcount: 1,
     rating: 4,
+    original_language: "ja",
     reaction_text:
       "韓国の取引先に持参。北海道銘菓という説明が刺さり、「日本のお土産といえばこれ」と認識されているようで話が弾みました。箱がしっかりしているので改まった場でも見栄えします。",
     failure_story:
@@ -258,6 +261,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 1500,
     headcount: 6,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "パリの同僚に配りました。バターの風味がフランス人の口にも合うようで、「これは本当に日本のお菓子？」と驚かれました。分けやすい枚数入りが便利です。",
     failure_story: null,
@@ -277,6 +281,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 3500,
     headcount: 1,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "取引先の社長に贈ったところ大変喜ばれ、その場で開けて乾杯という流れに。日本酒はビジネスの場でのアイスブレイクとして最強でした。",
     failure_story:
@@ -297,6 +302,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 1200,
     headcount: 3,
     rating: 4,
+    original_language: "ja",
     reaction_text:
       "新幹線で実家に帰省する際に購入。家族全員に好評で、その日のうちに完食しました。もちもちの食感は買ってすぐが一番おいしいです。",
     failure_story:
@@ -317,6 +323,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 350,
     headcount: 5,
     rating: 4,
+    original_language: "ja",
     reaction_text:
       "メキシコ出張の定番土産。お菓子作りが趣味の同僚に大変喜ばれました。日本ではなかなか手に入らない品質です。",
     failure_story:
@@ -337,6 +344,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 250,
     headcount: 8,
     rating: 4,
+    original_language: "ja",
     reaction_text:
       "日本の友人に配ったところ、「見たことのない味！」と盛り上がりました。ただし酸っぱさと辛さが強いので、好みははっきり分かれます。話のネタとしては満点です。",
     failure_story: null,
@@ -356,6 +364,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 15000,
     headcount: 1,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "日本のオフィスの上司に。ごま油の香りが日本の海苔と違うと驚かれ、「ご飯が進む」と実用的にも喜ばれました。軽くてかさばらないので手荷物向きです。",
     failure_story: null,
@@ -375,6 +384,7 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 35,
     headcount: 1,
     rating: 5,
+    original_language: "ja",
     reaction_text:
       "見た目の華やかさで歓声が上がりました。ブランドの箱そのものがギフト感を高めてくれます。",
     failure_story:
@@ -395,10 +405,73 @@ export const MOCK_REVIEWS: Review[] = [
     budget_per_person: 30,
     headcount: 1,
     rating: 4,
+    original_language: "ja",
     reaction_text:
       "アメリカらしい甘さですが、箱を開けた時の種類の多さで盛り上がります。ホストファミリーへのお礼として定番の安心感があります。",
     failure_story: null,
     created_at: new Date("2025-10-12T10:00:00Z"),
+  },
+  {
+    id: "rv-012",
+    souvenir_id: "sv-jp-001",
+    author_uid: "user-sofia",
+    author_nickname: "ソフィ",
+    author_attribute: { summary: "20代女性・メキシコ出身/日本在住", duration: "4年" },
+    giver_nationality: "JP",
+    receiver_nationality: "MX",
+    relationship: "spouse_family",
+    purpose: "homecoming",
+    transport_method: "flight_checked",
+    budget_per_person: 1500,
+    headcount: 6,
+    rating: 5,
+    original_language: "es",
+    reaction_text:
+      "Se lo llevé a la familia de mi esposo en Guadalajara. Les encantó que fuera algo típico de Japón y la caja se veía muy elegante para una primera visita. Alcanzó para toda la familia porque viene en piezas individuales.",
+    failure_story:
+      "La primera vez llevé solo una caja y éramos más personas de las que esperaba. Para la familia del cónyuge conviene llevar de más: aquí las reuniones familiares son grandes.",
+    created_at: new Date("2026-07-02T10:00:00Z"),
+  },
+  {
+    id: "rv-013",
+    souvenir_id: "sv-kr-001",
+    author_uid: "user-jiho",
+    author_nickname: "ジホ",
+    author_attribute: { summary: "30代男性・韓国出身/日本勤務", duration: "5年" },
+    giver_nationality: "KR",
+    receiver_nationality: "JP",
+    relationship: "partner_family",
+    purpose: "celebration",
+    transport_method: "train_or_car",
+    budget_per_person: 18000,
+    headcount: 4,
+    rating: 5,
+    original_language: "ko",
+    reaction_text:
+      "파트너의 부모님 댁에 인사드리러 갈 때 가져갔습니다. 부담스럽지 않은 가격대인데 포장이 정중해서 첫인사 자리에 딱 맞았어요. 상온 보관이라 신칸센으로 이동해도 문제없었습니다.",
+    failure_story: null,
+    created_at: new Date("2026-06-28T10:00:00Z"),
+  },
+  {
+    id: "rv-014",
+    souvenir_id: "sv-fr-001",
+    author_uid: "user-aya",
+    author_nickname: "あや",
+    author_attribute: { summary: "30代女性・海外営業", duration: "3年" },
+    giver_nationality: "FR",
+    receiver_nationality: "US",
+    relationship: "spouse_family",
+    purpose: "thanks",
+    transport_method: "flight_carryon",
+    budget_per_person: 40,
+    headcount: 2,
+    rating: 4,
+    original_language: "en",
+    reaction_text:
+      "Brought these to my husband's parents in Boston. The box alone got a reaction before anyone tasted anything, which made the first meeting much easier. Carry-on worked fine since they are light.",
+    failure_story:
+      "They need to be eaten within a few days, so plan the handover for the day you arrive. I lost half of them to a delayed connection.",
+    created_at: new Date("2026-05-16T10:00:00Z"),
   },
 ];
 
@@ -408,7 +481,9 @@ export const MOCK_CURRENT_USER: User = {
   display_name: "デモユーザー",
   auth_provider: "google",
   nationality: "JP",
+  locale: "ja",
   unlocked_until: null,
+  unlock_source: null,
   has_posted: false,
   created_at: new Date("2026-08-01T00:00:00Z"),
 };

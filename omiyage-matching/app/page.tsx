@@ -1,32 +1,50 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PackageSearch, RotateCcw } from "lucide-react";
+import { Globe2, PackageSearch, RotateCcw } from "lucide-react";
 import type { Review, SearchCriteria, User } from "@/types";
 import { MOCK_CURRENT_USER, MOCK_REVIEWS, MOCK_SOUVENIRS } from "@/data/mock";
 import { matchSouvenirs } from "@/lib/matching";
 import { filterByTransportSafety } from "@/lib/transportSafety";
 import { extendUnlockPeriod, isUnlocked } from "@/lib/unlock";
+import { getContentStats } from "@/lib/stats";
+import { findCrossCountryExamples } from "@/lib/crossCountry";
+import { applySuccessfulPayment, createCheckoutSession } from "@/lib/payment";
 import { AppHeader } from "@/components/AppHeader";
 import { SearchWizard } from "@/components/wizard/SearchWizard";
 import { SouvenirCard } from "@/components/results/SouvenirCard";
+import { CrossCountryPanel } from "@/components/results/CrossCountryPanel";
 import { UnlockModal } from "@/components/review/UnlockModal";
 import { ReviewPostForm, type ReviewDraft } from "@/components/post/ReviewPostForm";
 import { Card } from "@/components/ui/Card";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 type View = "search" | "results" | "post";
 
 export default function HomePage() {
+  const { locale, t } = useLocale();
   const [user, setUser] = useState<User>(MOCK_CURRENT_USER);
   const [reviews, setReviews] = useState<Review[]>(MOCK_REVIEWS);
   const [criteria, setCriteria] = useState<SearchCriteria | null>(null);
   const [view, setView] = useState<View>("search");
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [showCrossCountry, setShowCrossCountry] = useState(false);
 
   const unlocked = isUnlocked(user);
 
   const results = useMemo(
     () => (criteria ? matchSouvenirs(MOCK_SOUVENIRS, reviews, criteria) : []),
+    [criteria, reviews]
+  );
+
+  const stats = useMemo(
+    () => getContentStats(MOCK_SOUVENIRS, reviews, criteria),
+    [reviews, criteria]
+  );
+
+  const crossCountryExamples = useMemo(
+    () => (criteria ? findCrossCountryExamples(MOCK_SOUVENIRS, reviews, criteria) : []),
     [criteria, reviews]
   );
 
@@ -57,6 +75,7 @@ export default function HomePage() {
       budget_per_person: null,
       headcount: null,
       rating: draft.rating,
+      original_language: locale,
       reaction_text: draft.reactionText,
       failure_story: draft.failureStory || null,
       created_at: now,
@@ -68,8 +87,28 @@ export default function HomePage() {
       ...current,
       has_posted: true,
       unlocked_until: extendUnlockPeriod(now),
+      unlock_source: "review",
     }));
     setView(criteria ? "results" : "search");
+  };
+
+  /**
+   * 500円プランの決済。
+   * プロトタイプでは Checkout セッション作成後に成功を即時反映しているが、
+   * 本番では Stripe webhook の受信をもって unlocked_until を延長する。
+   */
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      const session = await createCheckoutSession(user);
+      const { user: nextUser } = applySuccessfulPayment(user, session);
+      setUser(nextUser);
+      setUnlockModalOpen(false);
+    } catch (error) {
+      console.warn("[HomePage] checkout failed", error);
+    } finally {
+      setPaying(false);
+    }
   };
 
   return (
@@ -87,11 +126,18 @@ export default function HomePage() {
               <p className="mt-2 text-sm text-gray-500">
                 国籍・関係性・用途・予算・持ち運び方法まで考慮して、実際に渡した人の口コミから提案します
               </p>
+              <p className="mt-3 text-xs font-bold text-accent-600">
+                {t("unlock.stats", {
+                  reviews: stats.totalReviews,
+                  souvenirs: stats.totalSouvenirs,
+                })}
+              </p>
             </section>
 
             <SearchWizard
               onSearch={(next) => {
                 setCriteria(next);
+                setShowCrossCountry(false);
                 setView("results");
               }}
             />
@@ -100,19 +146,29 @@ export default function HomePage() {
 
         {view === "results" && (
           <>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-lg font-black text-gray-800">
                 <PackageSearch size={20} className="text-primary" aria-hidden />
-                検索結果 {results.length}件
+                {t("search.results", { count: results.length })}
               </h2>
-              <button
-                type="button"
-                className="btn-ghost flex items-center gap-1 px-4 py-2 text-sm"
-                onClick={() => setView("search")}
-              >
-                <RotateCcw size={16} aria-hidden />
-                条件を変更
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-ghost flex items-center gap-1 px-4 py-2 text-sm"
+                  onClick={() => setShowCrossCountry((current) => !current)}
+                >
+                  <Globe2 size={16} aria-hidden />
+                  {t("search.otherCountries")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost flex items-center gap-1 px-4 py-2 text-sm"
+                  onClick={() => setView("search")}
+                >
+                  <RotateCcw size={16} aria-hidden />
+                  {t("search.changeConditions")}
+                </button>
+              </div>
             </div>
 
             {excludedCount > 0 && (
@@ -122,26 +178,34 @@ export default function HomePage() {
               </Card>
             )}
 
+            {showCrossCountry && <CrossCountryPanel examples={crossCountryExamples} />}
+
             {!unlocked && (
               <Card className="flex flex-col items-start justify-between gap-3 bg-primary-50 p-5 sm:flex-row sm:items-center">
-                <p className="text-sm font-bold text-primary-700">
-                  口コミ本文は現在ロック中です。1件投稿すると30日間すべて読めるようになります。
-                </p>
+                <div>
+                  <p className="text-sm font-bold text-primary-700">{t("gate.notice")}</p>
+                  <p className="mt-1 text-xs font-bold text-gray-500">
+                    {t("unlock.stats", {
+                      reviews: stats.totalReviews,
+                      souvenirs: stats.totalSouvenirs,
+                    })}
+                    {stats.matchingReviews !== null &&
+                      ` / ${t("unlock.statsForCondition", { reviews: stats.matchingReviews })}`}
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="btn-primary shrink-0 px-5 py-2 text-sm"
                   onClick={() => setUnlockModalOpen(true)}
                 >
-                  1ヶ月見放題にする
+                  {t("gate.cta")}
                 </button>
               </Card>
             )}
 
             {results.length === 0 ? (
               <Card className="p-10 text-center">
-                <p className="text-sm font-bold text-gray-500">
-                  条件に合うお土産が見つかりませんでした。予算や持ち運び方法を変えてお試しください。
-                </p>
+                <p className="text-sm font-bold text-gray-500">{t("search.empty")}</p>
               </Card>
             ) : (
               <div className="space-y-5">
@@ -174,11 +238,14 @@ export default function HomePage() {
 
       <UnlockModal
         open={unlockModalOpen}
+        stats={stats}
+        paying={paying}
         onClose={() => setUnlockModalOpen(false)}
         onStartPosting={() => {
           setUnlockModalOpen(false);
           setView("post");
         }}
+        onPay={handlePay}
       />
     </div>
   );

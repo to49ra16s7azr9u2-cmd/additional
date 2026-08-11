@@ -31,6 +31,8 @@ export type RelationshipType =
   | "host_family" // ホストファミリー
   | "business_partner" // 取引先
   | "family" // 家族・親戚
+  | "spouse_family" // 配偶者の家族
+  | "partner_family" // パートナーの家族
   | "acquaintance"; // 知人・その他
 
 export const RELATIONSHIPS: { value: RelationshipType; label: string; icon: string }[] = [
@@ -39,6 +41,8 @@ export const RELATIONSHIPS: { value: RelationshipType; label: string; icon: stri
   { value: "host_family", label: "ホストファミリー", icon: "Home" },
   { value: "business_partner", label: "取引先", icon: "Handshake" },
   { value: "family", label: "家族・親戚", icon: "Heart" },
+  { value: "spouse_family", label: "配偶者の家族", icon: "HeartHandshake" },
+  { value: "partner_family", label: "パートナーの家族", icon: "Users2" },
   { value: "acquaintance", label: "知人・その他", icon: "UserPlus" },
 ];
 
@@ -97,22 +101,85 @@ export const TEMPERATURE_ZONES: Record<TemperatureZone, string> = {
 };
 
 // ---------------------------------------------------------------------------
+// 多言語対応
+// ---------------------------------------------------------------------------
+
+/** UI表示言語 / 口コミ原文の言語 */
+export type Locale = "ja" | "en" | "es" | "ko" | "fr" | "de" | "it";
+
+export const LOCALES: { code: Locale; label: string; flag: string }[] = [
+  { code: "ja", label: "日本語", flag: "🇯🇵" },
+  { code: "en", label: "English", flag: "🇺🇸" },
+  { code: "es", label: "Español", flag: "🇲🇽" },
+  { code: "ko", label: "한국어", flag: "🇰🇷" },
+  { code: "fr", label: "Français", flag: "🇫🇷" },
+  { code: "de", label: "Deutsch", flag: "🇩🇪" },
+  { code: "it", label: "Italiano", flag: "🇮🇹" },
+];
+
+/** 国コードから既定の表示言語を引く（新規ユーザーの初期値に使う） */
+export const DEFAULT_LOCALE_BY_COUNTRY: Record<CountryCode, Locale> = {
+  JP: "ja",
+  US: "en",
+  UK: "en",
+  MX: "es",
+  ES: "es",
+  KR: "ko",
+  FR: "fr",
+  DE: "de",
+  IT: "it",
+};
+
+// ---------------------------------------------------------------------------
 // User
 // ---------------------------------------------------------------------------
 
 export type AuthProvider = "google" | "line";
+
+/** 見放題の獲得経路。口コミ投稿（ギブ&テイク）か、500円の課金か。 */
+export type UnlockSource = "review" | "payment";
 
 export interface User {
   uid: string;
   display_name: string;
   auth_provider: AuthProvider;
   nationality: CountryCode;
-  /** 直近の投稿によって延長される「見放題」期限。未投稿の場合は null */
+  /** 表示言語。口コミの翻訳先の既定値にもなる */
+  locale: Locale;
+  /** 直近の投稿または課金によって延長される「見放題」期限。未取得の場合は null */
   unlocked_until: Date | null;
+  /** 現在の見放題がどちらの経路で得られたか */
+  unlock_source: UnlockSource | null;
   /** 一度でも口コミを投稿したことがあるか */
   has_posted: boolean;
   created_at: Date;
 }
+
+// ---------------------------------------------------------------------------
+// Payment（投稿しない人向けの500円/1ヶ月プラン）
+// ---------------------------------------------------------------------------
+
+export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded";
+
+export interface Payment {
+  id: string;
+  user_uid: string;
+  amount: number; // 500
+  currency: string; // JPY
+  status: PaymentStatus;
+  provider: "stripe";
+  provider_session_id: string | null;
+  /** 決済成功時に付与される見放題期限 */
+  granted_until: Date | null;
+  created_at: Date;
+}
+
+/** 課金プランの定義。金額を1箇所に集約する。 */
+export const PAID_UNLOCK_PLAN = {
+  amount: 500,
+  currency: "JPY",
+  periodDays: 30,
+} as const;
 
 // ---------------------------------------------------------------------------
 // Souvenir（お土産商品マスタ）
@@ -189,9 +256,22 @@ export interface Review {
   rating: number; // 1-5
 
   // --- コンテンツ（見放題ユーザーのみ全文開示） ---
+  /** 口コミ本文が書かれた言語。翻訳ボタンの「原文」判定に使う */
+  original_language: Locale;
   reaction_text: string; // 渡した時のリアルな反応
   failure_story: string | null; // 失敗談（例: 機内持ち込みで没収された）
 
+  created_at: Date;
+}
+
+/** 翻訳結果のキャッシュ（同じ口コミ×同じ言語を何度も翻訳APIに投げないため） */
+export interface ReviewTranslation {
+  review_id: string;
+  locale: Locale;
+  reaction_text: string;
+  failure_story: string | null;
+  /** 機械翻訳であることを明示するためのプロバイダ名 */
+  provider: string;
   created_at: Date;
 }
 

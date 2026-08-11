@@ -2,10 +2,12 @@
 
 import {
   Users,
+  Users2,
   Briefcase,
   Home,
   Handshake,
   Heart,
+  HeartHandshake,
   UserPlus,
   PlaneLanding,
   PlaneTakeoff,
@@ -20,10 +22,12 @@ import {
 
 const ICONS: Record<string, LucideIcon> = {
   Users,
+  Users2,
   Briefcase,
   Home,
   Handshake,
   Heart,
+  HeartHandshake,
   UserPlus,
   PlaneLanding,
   PlaneTakeoff,

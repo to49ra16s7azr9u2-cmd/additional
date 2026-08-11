@@ -15,20 +15,31 @@ npm run typecheck
 
 ```
 app/
-  layout.tsx                     ルートレイアウト
+  layout.tsx                     ルートレイアウト（LocaleProvider / metadataBase）
   page.tsx                       検索ウィザード / 結果 / 投稿フォームのオーケストレーション
   globals.css                    カラーパレット・丸みのあるカード・ボタンの共通クラス
+  omiyage/[...slug]/page.tsx     自動SEOページ（国籍×用途×持ち運び, SSG + ISR）
+  ranking/[category]/page.tsx    カテゴリ別ランキング（SSG + ISR）
+  sitemap.ts / robots.ts         自動生成ページを含むサイトマップ
   api/products/search/route.ts   GET /api/products/search?q=&country=  多国籍EC横断検索
   api/suggest/route.ts           GET /api/suggest?q=&country=          ハイブリッドサジェスト
+  api/payment/checkout/route.ts  POST 500円プランの決済セッション作成
 src/
-  types/index.ts                 User / Souvenir / Review / NormalizedProduct 等の型定義
+  types/index.ts                 User / Souvenir / Review / NormalizedProduct / Payment 等
   lib/
     unlock.ts                    isUnlocked() ほか見放題期限の判定
+    payment.ts                   500円 / 1ヶ月プランの決済セッションと確定処理
+    stats.ts                     課金導線の前に出すコンテンツ数の集計
     transportSafety.ts           filterByTransportSafety() 持ち運び安全判定
     ecClients.ts                 楽天 / Amazon / Mercado Libre / Coupang / Skimlinks のクライアント
     searchGlobalProducts.ts      対象国に応じたEC APIルーター＆正規化
     hybridSuggest.ts             内部DB × EC API の並行検索・重複排除
     matching.ts                  6条件クロス検索のスコアリング
+    crossCountry.ts              「同じ条件の他の国の例」＋条件緩和ラダー
+    ranking.ts                   カテゴリ別ランキングの自動集計
+    seo.ts                       SEOページのスラッグ設計・組み合わせ抽出・内部リンク
+    i18n.ts                      UI文言辞書とドメイン列挙値のローカライズ
+    translate.ts                 口コミの機械翻訳とキャッシュ
     format.ts                    通貨・ラベルの整形
   data/mock.ts                   デモ用のインメモリデータ
   components/                    UIコンポーネント
@@ -45,12 +56,31 @@ db/schema.sql                    Supabase (PostgreSQL) スキーマ + トリガ�
 | `flight_checked`（預け荷物OK） | `is_fragile: true` に破損注意の警告アイコンを表示 |
 | `train_or_car`（新幹線・車） | `temperature_zone` が常温以外、または賞味期限が短い商品に注意喚起 |
 
-### 2. ギブ＆テイク型の閲覧制御 — `isUnlocked(user)`
+### 2. 閲覧制御 — `isUnlocked(user)` と2つのアンロック経路
 
-`users.unlocked_until` が現在時刻より未来なら開示。口コミを1件投稿すると「投稿日時 + 30日間」に更新される。DB側は `trg_extend_unlock_on_review` トリガーが同じ処理を担い、クライアントは `extendUnlockPeriod()` で楽観的更新する。
+`users.unlocked_until` が現在時刻より未来なら開示。獲得経路は `unlock_source` で区別する。
 
-- **ロック中**: 商品名・画像・価格帯・★評価・購入ボタンのみ。口コミ本文は `backdrop-blur` ですりガラス化し、アンロック誘導モーダルへ導線。
+| 経路 | 条件 | 付与 | DB側の処理 |
+| --- | --- | --- | --- |
+| ギブ＆テイク | 口コミを1件投稿 | 投稿日時 + 30日 | `trg_extend_unlock_on_review` |
+| 課金 | 500円 | 決済確定 + 30日 | `trg_extend_unlock_on_payment` |
+
+どちらも残存期間があれば積み増す。課金は Stripe Checkout を前提とし、**確定は webhook 側で行う**（クライアントの応答だけで `unlocked_until` を延長しない）。
+
+- **ロック中**: 商品名・画像・価格帯・★評価・購入ボタンのみ。口コミ本文は `backdrop-blur` ですりガラス化。
 - **見放題中**: 6条件クロス検索結果、口コミ全文、渡した時の反応、失敗談をフル開示。
+
+**課金前のコンテンツ数提示**: `getContentStats()` で「いま読める口コミ数 / 掲載商品数」と「うち現在の検索条件に一致する件数」を集計し、金額を出すより先にモーダル上部へ表示する。何に払うのか分からないまま決済へ進ませない。
+
+### 2-b. 多言語対応と口コミの翻訳
+
+UI言語は7言語（ja / en / es / ko / fr / de / it）。`LocaleProvider` がロケールを保持し、`t()` で文言を、`localizedCountry()` などでドメイン列挙値を解決する。
+
+口コミは `original_language` を持ち、**閲覧者の言語と異なる場合のみ各コメントに翻訳ボタンを表示**する。押すと `translateReview()` がその言語へ変換し、「原文を表示」で切り戻せる。翻訳結果は `review_translations` テーブル（プロトタイプではプロセス内 Map）にキャッシュし、同じ口コミ×同じ言語を再度翻訳APIに投げない。
+
+### 2-c. 「同じ条件の他の国の例を見る」 — `findCrossCountryExamples()`
+
+相手の国籍だけを差し替えて横断検索する。関係性・用途・持ち運びの3条件すべての完全一致を要求すると他国にデータが残らないため、**条件を段階的に緩めるラダー**（完全一致 → 用途+持ち運び → 用途のみ → その国の口コミ）を持ち、最初にヒットした段階を採用する。緩めた度合いは `MATCH_LEVEL_LABEL` としてUIに明示するので、利用者は「これは同条件ではない」と分かる。
 
 ### 3. ハイブリッド商品検索サジェスト — `hybridSuggest()`
 
@@ -74,7 +104,26 @@ db/schema.sql                    Supabase (PostgreSQL) スキーマ + トリガ�
 
 > `src/lib/ecClients.ts` の各クライアントは現在ダミー実装（`mockFetch`）。本番では各関数内のコメントに記載した実エンドポイントへの `fetch` に差し替え、認証情報を環境変数から読む。
 
-### 5. 半匿名口コミ
+### 5. 自動SEOページ生成（SSG / ISR）
+
+`/omiyage/{giver}-to-{receiver}/{purpose}/{transport}` の形式で、集まったデータから静的ページを自動生成する。
+
+- `generateStaticParams()` が `collectSeoCombos()` で**口コミが1件以上ある組み合わせだけ**を抽出してビルド時に SSG する（中身の薄いページを量産しない）
+- `dynamicParams = true` + `revalidate = 3600` により、それ以外の組み合わせは ISR でオンデマンド生成される。口コミが増えるほどページも自動的に増える
+- `generateMetadata()` が title / description / canonical / OpenGraph を組み立て、ページ本体には `ItemList` の JSON-LD を出力する
+- `sitemap.ts` が生成済みページとランキングページを列挙するので、サイトマップも自動的に伸びる
+
+ページの一貫性のため、掲載商品は**送り出し国または受け取り国の商品**に限定し、さらに**持ち運び安全判定を通過したものだけ**を出す。「手荷物で没収された」という失敗談の口コミが存在しても、その液体商品を手荷物ページのおすすめやランキングには載せない。
+
+内部リンク（「同じ条件で他の国を見る」）は `findRelatedCombos()` が用途+持ち運び一致を優先し、足りなければ用途一致まで緩めて必ずリンクを張る。緩めた場合はリンクに持ち運び方法を併記する。
+
+### 6. カテゴリ別ランキングの自動生成 — `buildAllRankings()`
+
+`相手の国別 / 用途別 / 持ち運び別 / 関係性別` の4カテゴリについて、口コミからランキングを自動集計する。
+
+スコアは **`log2(口コミ件数 + 1) × 平均評価`**。件数だけだと定番品が固定化し、平均評価だけだと1件★5の商品が上位を独占するため、両者を合成している。データが存在するキーだけを返すので、空のランキングページは生成されない。
+
+### 7. 半匿名口コミ
 
 本名は保存・表示せず、`author_nickname`（ペンネーム）と `author_attribute`（`{ summary: "30代男性・メキシコ駐在員", duration: "1年" }`）で表示する。`author_uid` は内部的な紐付けのみに使い、UIには出さない。
 
