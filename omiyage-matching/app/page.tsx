@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Globe2, PackageSearch, RotateCcw } from "lucide-react";
+import { Globe2, PackageSearch, RotateCcw, Users } from "lucide-react";
 import type { Review, SearchCriteria, User } from "@/types";
 import { MOCK_CURRENT_USER, MOCK_REVIEWS, MOCK_SOUVENIRS } from "@/data/mock";
 import { matchSouvenirs } from "@/lib/matching";
@@ -10,6 +10,7 @@ import { extendUnlockPeriod, isUnlocked } from "@/lib/unlock";
 import { getContentStats } from "@/lib/stats";
 import { findCrossCountryExamples } from "@/lib/crossCountry";
 import { applySuccessfulPayment, createCheckoutSession } from "@/lib/payment";
+import { getPriceFraming, getSocialProof, pickFreePreviewReviewId } from "@/lib/behavioral";
 import { AppHeader } from "@/components/AppHeader";
 import { SearchWizard } from "@/components/wizard/SearchWizard";
 import { SouvenirCard } from "@/components/results/SouvenirCard";
@@ -48,11 +49,42 @@ export default function HomePage() {
     [criteria, reviews]
   );
 
-  const excludedCount = useMemo(() => {
-    if (!criteria) return 0;
-    return filterByTransportSafety(MOCK_SOUVENIRS, criteria.transportMethod).filter((r) => r.excluded)
-      .length;
-  }, [criteria]);
+  /**
+   * 安全判定で除外された商品と、その商品について実際に報告されている失敗談の件数。
+   * 「◯件除外しました」の根拠として示すので、除外された商品そのものに
+   * 紐づく失敗談だけを数える（条件一致件数を流用しない）。
+   */
+  const exclusion = useMemo(() => {
+    if (!criteria) return { count: 0, failureCount: 0 };
+
+    const excludedIds = filterByTransportSafety(MOCK_SOUVENIRS, criteria.transportMethod)
+      .filter((result) => result.excluded)
+      .map((result) => result.souvenir.id);
+
+    return {
+      count: excludedIds.length,
+      failureCount: reviews.filter(
+        (review) => excludedIds.includes(review.souvenir_id) && review.failure_story
+      ).length,
+    };
+  }, [criteria, reviews]);
+
+  const socialProof = useMemo(() => getSocialProof(reviews, criteria), [reviews, criteria]);
+
+  const priceFraming = useMemo(
+    () => getPriceFraming(results.map((result) => result.souvenir)),
+    [results]
+  );
+
+  // 互恵性: ロック中でも上位1件は全文を無料開示し、価値を先に渡してから依頼する
+  const freePreviewReviewId = useMemo(
+    () =>
+      pickFreePreviewReviewId(
+        results.map((result) => result.reviews.map((review) => review.id)),
+        unlocked
+      ),
+    [results, unlocked]
+  );
 
   const handleSubmitReview = (draft: ReviewDraft) => {
     const now = new Date();
@@ -171,10 +203,25 @@ export default function HomePage() {
               </div>
             </div>
 
-            {excludedCount > 0 && (
+            {/* 社会的証明はすべて実データの件数。閲覧者数の水増しなどはしない */}
+            {socialProof.peopleCount > 0 && (
+              <p className="flex items-center gap-1.5 text-xs font-bold text-gray-500">
+                <Users size={14} className="text-accent" aria-hidden />
+                この条件では {socialProof.peopleCount}人 が実際にお土産を渡しています
+              </p>
+            )}
+
+            {exclusion.count > 0 && (
               <Card className="border-2 border-red-100 bg-red-50 p-4 text-sm font-bold text-red-600">
                 持ち運び方法の安全判定により、機内持ち込みできない液体・ペースト状の商品を
-                {excludedCount}件除外しました。
+                {exclusion.count}件除外しました。
+                {/* 損失フレーミング。ただし数字は除外商品に実際に紐づく失敗談のみ */}
+                {exclusion.failureCount > 0 && (
+                  <span className="mt-1 block text-xs font-bold text-red-500">
+                    除外した商品には「没収された」「破損した」という失敗談が
+                    {exclusion.failureCount}件報告されています。
+                  </span>
+                )}
               </Card>
             )}
 
@@ -214,6 +261,7 @@ export default function HomePage() {
                     key={result.souvenir.id}
                     result={result}
                     unlocked={unlocked}
+                    freePreviewReviewId={freePreviewReviewId}
                     onRequestUnlock={() => setUnlockModalOpen(true)}
                   />
                 ))}
@@ -231,7 +279,7 @@ export default function HomePage() {
             >
               戻る
             </button>
-            <ReviewPostForm onSubmit={handleSubmitReview} />
+            <ReviewPostForm initialCriteria={criteria} onSubmit={handleSubmitReview} />
           </>
         )}
       </main>
@@ -239,6 +287,8 @@ export default function HomePage() {
       <UnlockModal
         open={unlockModalOpen}
         stats={stats}
+        priceFraming={priceFraming}
+        socialProof={socialProof}
         paying={paying}
         onClose={() => setUnlockModalOpen(false)}
         onStartPosting={() => {

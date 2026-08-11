@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { SearchCriteria } from "@/types";
 import { resolveBudgetPerPerson } from "@/lib/matching";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, formatPriceCompact } from "@/lib/format";
+import { budgetPresets } from "@/lib/behavioral";
 
 type BudgetMode = "total" | "per_person";
 
@@ -21,6 +22,7 @@ export function BudgetStep({
   );
 
   const perPerson = resolveBudgetPerPerson(criteria);
+  const presets = budgetPresets(currency);
 
   const switchMode = (next: BudgetMode) => {
     setMode(next);
@@ -46,6 +48,7 @@ export function BudgetStep({
             unit={currency}
             value={criteria.totalBudget}
             placeholder="10000"
+            presets={presets.map((preset) => preset * 10)}
             onChange={(value) => onChange({ totalBudget: value })}
           />
         ) : (
@@ -54,6 +57,7 @@ export function BudgetStep({
             unit={currency}
             value={criteria.budgetPerPerson}
             placeholder="800"
+            presets={presets}
             onChange={(value) => onChange({ budgetPerPerson: value })}
           />
         )}
@@ -104,19 +108,26 @@ function NumberField({
   unit,
   value,
   placeholder,
+  presets,
   onChange,
 }: {
   label: string;
   unit: string;
   value: number | null;
   placeholder: string;
+  presets?: number[];
   onChange: (value: number | null) => void;
 }) {
+  const inputId = `budget-${label}`;
+
   return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-bold text-gray-600">{label}</span>
+    <div>
+      <label className="block" htmlFor={inputId}>
+        <span className="mb-1 block text-sm font-bold text-gray-600">{label}</span>
+      </label>
       <div className="flex items-center gap-2 rounded-card border-2 border-gray-100 bg-white px-4 py-3 focus-within:border-primary">
         <input
+          id={inputId}
           type="number"
           min={0}
           inputMode="numeric"
@@ -130,6 +141,26 @@ function NumberField({
         />
         <span className="shrink-0 text-sm font-bold text-gray-400">{unit}</span>
       </div>
-    </label>
+
+      {/* 白紙の数値入力は基準が分からず手が止まるため、目安を並べて選べるようにする */}
+      {presets && presets.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {presets.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => onChange(preset)}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                value === preset
+                  ? "bg-primary text-white"
+                  : "bg-gray-100 text-gray-500 hover:bg-primary-50 hover:text-primary"
+              }`}
+            >
+              {formatPriceCompact(preset, unit)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

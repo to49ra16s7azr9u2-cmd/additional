@@ -10,10 +10,13 @@ import { ReviewCard } from "@/components/review/ReviewCard";
 export function SouvenirCard({
   result,
   unlocked,
+  freePreviewReviewId = null,
   onRequestUnlock,
 }: {
   result: MatchResult;
   unlocked: boolean;
+  /** 無料で全文開示する口コミのID（互恵性のための先出し1件） */
+  freePreviewReviewId?: string | null;
   onRequestUnlock: () => void;
 }) {
   const { souvenir, score, matchedConditions, warnings, reviews } = result;
@@ -108,6 +111,7 @@ export function SouvenirCard({
               key={review.id}
               review={review}
               unlocked={unlocked}
+              isFreePreview={review.id === freePreviewReviewId}
               onRequestUnlock={onRequestUnlock}
             />
           ))}

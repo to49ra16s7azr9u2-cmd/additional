@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { getWizardProgress } from "@/lib/behavioral";
 
 export const WIZARD_STEPS = [
   { title: "自分の国籍", emoji: "🙋" },
@@ -20,8 +21,32 @@ export function Stepper({
   completedSteps: boolean[];
   onStepClick: (step: number) => void;
 }) {
+  const progress = getWizardProgress(completedSteps);
+
   return (
-    <nav aria-label="検索ステップ" className="w-full overflow-x-auto pb-2">
+    <nav aria-label="検索ステップ" className="w-full pb-2">
+      {/* ゴール勾配: 残りが少ないほど完了率が上がるため、進捗と残数を常に見せる */}
+      <div className="mb-3 flex items-center gap-3">
+        <div
+          className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"
+          role="progressbar"
+          aria-valuenow={progress.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            className="h-full rounded-full bg-accent transition-all duration-300"
+            style={{ width: `${progress.percent}%` }}
+          />
+        </div>
+        <span className="shrink-0 text-xs font-black text-gray-500">
+          {progress.remaining === 0
+            ? "入力完了！"
+            : `あと${progress.remaining}ステップ`}
+        </span>
+      </div>
+
+      <div className="w-full overflow-x-auto">
       <ol className="flex min-w-max items-center gap-1 sm:gap-2">
         {WIZARD_STEPS.map((step, index) => {
           const isCurrent = index === currentStep;
@@ -71,7 +96,8 @@ export function Stepper({
             </li>
           );
         })}
-      </ol>
+        </ol>
+      </div>
     </nav>
   );
 }

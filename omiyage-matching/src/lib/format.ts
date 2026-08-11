@@ -27,6 +27,16 @@ export function formatPrice(amount: number, currency: string): string {
   }).format(amount);
 }
 
+/** 端数を落とした表示。予算プリセットのような丸い数字向け。 */
+export function formatPriceCompact(amount: number, currency: string): string {
+  const locale = LOCALE_BY_CURRENCY[currency] ?? "ja-JP";
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
 export function formatPriceRange(min: number, max: number, currency: string): string {
   if (min === max) return formatPrice(min, currency);
   return `${formatPrice(min, currency)} 〜 ${formatPrice(max, currency)}`;

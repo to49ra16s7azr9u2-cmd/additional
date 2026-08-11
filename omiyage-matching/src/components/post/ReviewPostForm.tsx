@@ -11,6 +11,7 @@ import {
   type NormalizedProduct,
   type PurposeType,
   type RelationshipType,
+  type SearchCriteria,
   type TransportMethod,
 } from "@/types";
 import { Card } from "@/components/ui/Card";
@@ -51,11 +52,23 @@ const INITIAL_DRAFT: ReviewDraft = {
 };
 
 export function ReviewPostForm({
+  initialCriteria,
   onSubmit,
 }: {
+  /** 直前の検索条件。同じ内容を2回入力させないための初期値 */
+  initialCriteria?: SearchCriteria | null;
   onSubmit: (draft: ReviewDraft) => void;
 }) {
-  const [draft, setDraft] = useState<ReviewDraft>(INITIAL_DRAFT);
+  const [draft, setDraft] = useState<ReviewDraft>(() => ({
+    ...INITIAL_DRAFT,
+    giverNationality: initialCriteria?.myNationality ?? INITIAL_DRAFT.giverNationality,
+    receiverNationality: initialCriteria?.partnerNationality ?? INITIAL_DRAFT.receiverNationality,
+    relationship: initialCriteria?.relationship ?? INITIAL_DRAFT.relationship,
+    purpose: initialCriteria?.purpose ?? INITIAL_DRAFT.purpose,
+    transportMethod: initialCriteria?.transportMethod ?? INITIAL_DRAFT.transportMethod,
+  }));
+
+  const prefilled = Boolean(initialCriteria?.partnerNationality);
 
   const patch = (next: Partial<ReviewDraft>) => setDraft((current) => ({ ...current, ...next }));
 
@@ -124,7 +137,14 @@ export function ReviewPostForm({
         </fieldset>
 
         <fieldset className="space-y-3">
-          <legend className="text-sm font-black text-gray-600">渡したシチュエーション</legend>
+          <legend className="text-sm font-black text-gray-600">
+            渡したシチュエーション
+            {prefilled && (
+              <span className="ml-2 rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-bold text-accent-600">
+                検索条件から自動入力済み
+              </span>
+            )}
+          </legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField
               label="自分の国籍"

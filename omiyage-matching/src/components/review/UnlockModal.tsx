@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { Check, CreditCard, Gift, MessageSquareText, Package, X } from "lucide-react";
+import { Check, CreditCard, Gift, MessageSquareText, Package, Users, X } from "lucide-react";
 import { PAID_UNLOCK_PLAN } from "@/types";
 import type { ContentStats } from "@/lib/stats";
+import type { PriceFraming, SocialProof } from "@/lib/behavioral";
 import { formatPrice } from "@/lib/format";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
@@ -16,6 +17,8 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 export function UnlockModal({
   open,
   stats,
+  priceFraming,
+  socialProof,
   onClose,
   onStartPosting,
   onPay,
@@ -23,6 +26,8 @@ export function UnlockModal({
 }: {
   open: boolean;
   stats: ContentStats;
+  priceFraming: PriceFraming;
+  socialProof: SocialProof;
   onClose: () => void;
   onStartPosting: () => void;
   onPay: () => void;
@@ -91,6 +96,15 @@ export function UnlockModal({
               {t("unlock.statsForCondition", { reviews: stats.matchingReviews })}
             </p>
           )}
+
+          {/* 社会的証明はすべて実データの件数。水増しした閲覧者数などは出さない */}
+          {socialProof.peopleCount > 0 && (
+            <p className="mt-2 flex items-center justify-center gap-1 text-[11px] font-bold text-gray-500">
+              <Users size={12} aria-hidden />
+              この条件で {socialProof.peopleCount}人 が実際に渡しています
+              {socialProof.failureCount > 0 && `（うち${socialProof.failureCount}件に失敗談あり）`}
+            </p>
+          )}
         </div>
 
         <ul className="mt-4 space-y-1.5">
@@ -137,7 +151,8 @@ export function UnlockModal({
                   {t("unlock.paidTitle")}
                 </span>
                 <span className="block text-[11px] font-bold text-gray-500">
-                  {t("unlock.paidNote")}
+                  {t("unlock.paidNote")}／1日あたり約
+                  {formatPrice(priceFraming.perDay, priceFraming.currency)}
                 </span>
               </span>
             </span>
@@ -146,6 +161,15 @@ export function UnlockModal({
             </span>
           </button>
         </div>
+
+        {/* アンカーは恣意的な参照点ではなく、いま検討中のお土産の実際の平均価格 */}
+        {priceFraming.averageSouvenirPrice !== null && priceFraming.averageSouvenirCurrency && (
+          <p className="mt-3 text-center text-[11px] font-bold text-gray-400">
+            いま検討中のお土産は平均{" "}
+            {formatPrice(priceFraming.averageSouvenirPrice, priceFraming.averageSouvenirCurrency)}。
+            失敗して選び直すより、先に他の人の結果を見るほうが安く済みます。
+          </p>
+        )}
 
         <button
           type="button"

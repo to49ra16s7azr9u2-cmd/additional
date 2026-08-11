@@ -17,6 +17,8 @@ import {
 import { isStepComplete } from "@/lib/matching";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { defaultNationalityFor } from "@/lib/behavioral";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { Stepper, WIZARD_STEPS } from "./Stepper";
 import { OptionGrid } from "./OptionGrid";
 import { BudgetStep } from "./BudgetStep";
@@ -38,7 +40,15 @@ export function SearchWizard({
 }: {
   onSearch: (criteria: SearchCriteria) => void;
 }) {
-  const [criteria, setCriteria] = useState<SearchCriteria>(EMPTY_SEARCH_CRITERIA);
+  const { locale } = useLocale();
+
+  // デフォルト効果: 自国は表示言語から推定して初期選択しておく。
+  // 最初のステップが「選択済み」で始まるので着手のハードルが下がる。
+  // もちろん他の国に変更できる。
+  const [criteria, setCriteria] = useState<SearchCriteria>({
+    ...EMPTY_SEARCH_CRITERIA,
+    myNationality: defaultNationalityFor(locale),
+  });
   const [step, setStep] = useState(0);
 
   const completedSteps = useMemo(

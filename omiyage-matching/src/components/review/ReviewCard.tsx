@@ -22,10 +22,13 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 export function ReviewCard({
   review,
   unlocked,
+  isFreePreview = false,
   onRequestUnlock,
 }: {
   review: Review;
   unlocked: boolean;
+  /** 互恵性のため、ロック中でも1件だけ全文開示するプレビュー枠かどうか */
+  isFreePreview?: boolean;
   onRequestUnlock: () => void;
 }) {
   const { locale, t } = useLocale();
@@ -60,7 +63,13 @@ export function ReviewCard({
   const body = showTranslation && translated ? translated : review;
 
   return (
-    <Card className="overflow-hidden p-5">
+    <Card className={`overflow-hidden p-5 ${isFreePreview ? "ring-2 ring-accent-400" : ""}`}>
+      {isFreePreview && (
+        <p className="-mx-5 -mt-5 mb-4 bg-accent px-5 py-1.5 text-[11px] font-black text-white">
+          無料で全文公開中 — まず1件、読んでみてください
+        </p>
+      )}
+
       <header className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span
@@ -94,7 +103,7 @@ export function ReviewCard({
         <Chip tone="neutral">{review.original_language.toUpperCase()}</Chip>
       </div>
 
-      <GatedContent unlocked={unlocked} onRequestUnlock={onRequestUnlock}>
+      <GatedContent unlocked={unlocked || isFreePreview} onRequestUnlock={onRequestUnlock}>
         <div className="mt-4 space-y-3">
           {/* 翻訳ボタン: 原文と閲覧者の言語が違うときだけ出す */}
           {!isSameLanguage && (
