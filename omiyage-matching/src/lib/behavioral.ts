@@ -38,6 +38,68 @@ export function pickFreePreviewReviewId(
   return null;
 }
 
+/**
+ * 未アンロックでも読める書き出し（スニペット）を作る。
+ *
+ * 全文をボカすと「どんな口コミがあるのか」すら分からず、投稿する動機が生まれない。
+ * 冒頭だけ読ませて、続きと失敗談をゲートする。
+ * 文の途中で切れると読みにくいので、句読点があればそこまでで区切る。
+ */
+export interface ReviewSnippet {
+  /** 誰でも読める書き出し */
+  text: string;
+  /** ゲートの内側に置く残り */
+  rest: string;
+  truncated: boolean;
+}
+
+const SNIPPET_MAX_LENGTH = 70;
+
+/**
+ * 未アンロックの閲覧者へ返す口コミに整形する。
+ *
+ * CSS のボカシは見た目を隠すだけで内容は隠さないため、
+ * ゲートの内側に入るテキストは**そもそもクライアントへ送らない**。
+ * Supabase 接続後は、この関数を API 層（RPC / Route Handler）で必ず通す。
+ */
+export function toPublicReview(review: Review, unlocked: boolean): Review {
+  if (unlocked) return review;
+
+  const snippet = buildSnippet(review.reaction_text);
+
+  return {
+    ...review,
+    reaction_text: snippet.text,
+    // 失敗談は存在の有無だけ伝えたいので、空文字ではなく固定のマーカーに置き換える
+    failure_story: review.failure_story ? HIDDEN_MARKER : null,
+  };
+}
+
+/** 失敗談が「ある」ことだけを示すマーカー。本文は含まない。 */
+export const HIDDEN_MARKER = "__locked__";
+
+export function buildSnippet(fullText: string, maxLength = SNIPPET_MAX_LENGTH): ReviewSnippet {
+  if (fullText.length <= maxLength) {
+    return { text: fullText, rest: "", truncated: false };
+  }
+
+  const head = fullText.slice(0, maxLength);
+  // 句読点・ピリオドで区切れるならそこまでにする（語の途中で切らない）
+  const breakPoint = Math.max(
+    head.lastIndexOf("。"),
+    head.lastIndexOf("、"),
+    head.lastIndexOf("."),
+    head.lastIndexOf(", ")
+  );
+  const cut = breakPoint > maxLength * 0.5 ? breakPoint + 1 : maxLength;
+
+  return {
+    text: fullText.slice(0, cut).trimEnd(),
+    rest: fullText.slice(cut).trimStart(),
+    truncated: true,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 2. 社会的証明（social proof）: 実数のみ
 // ---------------------------------------------------------------------------
